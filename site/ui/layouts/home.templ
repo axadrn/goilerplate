@@ -4,11 +4,13 @@ import "github.com/axadrn/goilerplate/v4/site/ui/blocks"
 
 templ Home(seo SEOProps) {
 	@Base(seo) {
-		<div class="min-h-svh bg-background">
+		// pb-16 sm:pb-20 is room below the footer for the moin badge, so it
+		// never covers the last line.
+		<div class="min-h-svh bg-background pb-16 sm:pb-20">
 			@blocks.Navbar()
 			{ children... }
 			@blocks.Footer()
 		</div>
-		@blocks.FloatingNews("moin-1", blocks.RefURL(blocks.MoinURL, "float"), "moin: deploy anything, lose nothing")
+		@blocks.MoinBadge()
 	}
 }
