@@ -42,7 +42,7 @@ const (
 	// homeLink is a link inside running text.
 	homeLink = "text-foreground underline underline-offset-4"
 	// homeCode is a dark code panel.
-	homeCode = "ops-term min-w-0 rounded-3xl bg-terminal text-sm leading-[1.75] text-terminal-foreground"
+	homeCode = "term min-w-0 rounded-3xl bg-terminal text-sm leading-[1.75] text-terminal-foreground"
 	// homeDisplay and homeLead are the page titles of the changelog, the
 	// builder.
 	homeDisplay = "font-display leading-[0.95]"
