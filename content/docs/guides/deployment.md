@@ -71,6 +71,7 @@ A SQLite project comes with a `compose.yml` that does this for you:
 services:
   web:
     build: .
+    expose: ["8090"]
     volumes:
       - ./data:/app/data
 ```
