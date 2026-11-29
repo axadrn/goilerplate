@@ -1,6 +1,3 @@
-# goilerplate.com, run by moin. CI builds and pushes the image
-# (.github/workflows/deploy.yml). The server follows its tag with `moin follow --image`.
-# https://moin.run/docs/guides/compose
 services:
   site:
     image: ghcr.io/axadrn/goilerplate.com:latest
