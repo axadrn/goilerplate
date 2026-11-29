@@ -2,6 +2,18 @@
 
 What shipped in goilerplate, newest first.
 
+## v4.0.3
+
+November 29, 2026
+
+**In short:** new SQLite projects deploy again. Their `compose.yml` is plain Docker Compose now.
+
+### Fixed
+- **SQLite `compose.yml`**: it had an `x-moin` block that moin rejects, so a new SQLite project could not deploy. The block is gone.
+
+### Upgrade
+Install the new CLI: `go install github.com/axadrn/goilerplate/v4/cmd/goilerplate@latest`. Projects you already made: delete the `x-moin:` block from their `compose.yml`.
+
 ## v4.0.2
 
 November 10, 2026
