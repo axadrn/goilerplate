@@ -1,5 +1,5 @@
-# goilerplate.com, run by moin. CI builds the image and its deploy hook
-# ships each new tag (.github/workflows/deploy.yml).
+# goilerplate.com, run by moin. CI builds and pushes the image
+# (.github/workflows/deploy.yml). It is rolled out by hand with `moin deploy --image`.
 # https://moin.run/docs/guides/compose
 services:
   site:
