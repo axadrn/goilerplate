@@ -1,25 +1,22 @@
 package payment
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/stripe/stripe-go/v85"
 	"{{.ModulePath}}/internal/config"
 	"{{.ModulePath}}/internal/model"
-	"{{.ModulePath}}/internal/repository"
-	"{{.ModulePath}}/internal/service"
-	"{{.ModulePath}}/internal/testutil"
 )
 
 func TestStripeMapsProviderStatuses(t *testing.T) {
 	provider := &StripeProvider{}
-	tests := map[string]string{
+	tests := map[stripe.SubscriptionStatus]string{
 		"active": model.SubscriptionStatusActive, "trialing": model.SubscriptionStatusTrialing,
 		"past_due": model.SubscriptionStatusPastDue, "incomplete": model.SubscriptionStatusIncomplete,
-		"canceled": model.SubscriptionStatusCancelled, "unpaid": model.SubscriptionStatusInactive,
-		"incomplete_expired": model.SubscriptionStatusInactive,
+		"unpaid": model.SubscriptionStatusInactive, "paused": model.SubscriptionStatusInactive,
 	}
 	for input, want := range tests {
 		if got := provider.mapStripeStatus(input); got != want {
@@ -36,24 +33,30 @@ func TestStripeRejectsInvalidWebhookSignature(t *testing.T) {
 	}
 }
 
-func TestStripeWebhookBindsCustomerToUser(t *testing.T) {
-	database := testutil.NewDatabase(t)
-	fixture := testutil.SeedUser(t, database, testutil.UserOptions{ID: "stripe-user"})
-	subscriptions := service.NewSubscriptionService(repository.NewSubscriptionRepository(database))
-	provider := &StripeProvider{cfg: &config.Config{}, subscriptionService: subscriptions}
-	payload, _ := json.Marshal(map[string]any{
-		"id": "checkout-1", "customer": "stripe-customer-1",
-		"metadata": map[string]string{"user_id": fixture.User.ID},
+func TestStripeSubscriptionMapsToLocalState(t *testing.T) {
+	provider := &StripeProvider{cfg: &config.Config{StripePriceIDEnterpriseYearly: "price_enterprise_yearly"}}
+	periodEnd := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	remote := provider.providerSubscription(&stripe.Subscription{
+		ID: "sub_1", Status: stripe.SubscriptionStatusActive, CancelAtPeriodEnd: true,
+		Customer: &stripe.Customer{ID: "cus_1"},
+		Metadata: map[string]string{"user_id": "account-1"},
+		Items: &stripe.SubscriptionItemList{Data: []*stripe.SubscriptionItem{{
+			CurrentPeriodEnd: periodEnd.Unix(),
+			Price:            &stripe.Price{ID: "price_enterprise_yearly", UnitAmount: 9900, Currency: "usd"},
+		}}},
 	})
+	if remote.ID != "sub_1" || remote.CustomerID != "cus_1" || remote.AccountID != "account-1" ||
+		remote.PlanID != model.SubscriptionPlanEnterprise || remote.Interval != model.SubscriptionIntervalYearly ||
+		remote.Status != model.SubscriptionStatusCancelled || remote.Amount != 9900 || remote.Currency != "usd" ||
+		remote.CurrentPeriodEnd == nil || !remote.CurrentPeriodEnd.Equal(periodEnd) || remote.Ended {
+		t.Fatalf("providerSubscription() = %#v", remote)
+	}
+}
 
-	if err := provider.handleCheckoutSessionCompleted(payload); err != nil {
-		t.Fatalf("handleCheckoutSessionCompleted() error = %v", err)
-	}
-	subscription, err := subscriptions.Subscription(fixture.User.ID)
-	if err != nil {
-		t.Fatalf("Subscription() error = %v", err)
-	}
-	if subscription.Provider != model.ProviderStripe || stringValue(subscription.ProviderCustomerID) != "stripe-customer-1" {
-		t.Fatalf("user subscription = %#v", subscription)
+func TestStripeCanceledSubscriptionEndsAccess(t *testing.T) {
+	provider := &StripeProvider{cfg: &config.Config{}}
+	remote := provider.providerSubscription(&stripe.Subscription{ID: "sub_1", Status: stripe.SubscriptionStatusCanceled})
+	if !remote.Ended {
+		t.Fatalf("canceled subscription = %#v, want ended", remote)
 	}
 }

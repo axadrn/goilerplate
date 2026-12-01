@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	polargo "github.com/polarsource/polar-go"
@@ -188,279 +189,60 @@ func (p *PolarProvider) HandleWebhook(payload []byte, headers http.Header) error
 
 	slog.Info("polar webhook received", "event_type", event.Type)
 
-	switch event.Type {
-	case "subscription.created":
-		return p.handleSubscriptionCreated(event.Data, webhookID)
-	case "subscription.updated":
-		return p.handleSubscriptionUpdated(event.Data, webhookID)
-	case "subscription.canceled":
-		return p.handleSubscriptionCanceled(event.Data, webhookID)
-	case "subscription.uncanceled":
-		return p.handleSubscriptionUncanceled(event.Data, webhookID)
-	case "subscription.revoked":
-		return p.handleSubscriptionRevoked(event.Data, webhookID)
-	default:
-		slog.Warn("polar webhook unknown event type", "event_type", event.Type)
+	// The webhook only says which subscription changed. Its current state comes from Polar.
+	if !strings.HasPrefix(event.Type, "subscription.") {
 		return nil
 	}
-}
-
-func (p *PolarProvider) handleSubscriptionCreated(data json.RawMessage, providerEventID ...string) error {
 	var subscription struct {
-		ID                string            `json:"id"`
-		CustomerID        string            `json:"customer_id"`
-		Amount            *int              `json:"amount"`
-		Currency          *string           `json:"currency"`
-		RecurringInterval *string           `json:"recurring_interval"`
-		Status            string            `json:"status"`
-		CurrentPeriodEnd  *string           `json:"current_period_end"`
-		Metadata          map[string]string `json:"metadata"`
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(event.Data, &subscription); err != nil {
+		return fmt.Errorf("failed to parse subscription: %w", err)
 	}
 
-	err := json.Unmarshal(data, &subscription)
+	res, err := p.client.Subscriptions.Get(context.Background(), subscription.ID)
 	if err != nil {
-		return fmt.Errorf("failed to parse subscription data: %w", err)
+		return fmt.Errorf("failed to get polar subscription: %w", err)
 	}
-
-	workspaceID := subscription.Metadata["workspace_id"]
-	planID := subscription.Metadata["plan_id"]
-
-	if workspaceID == "" {
-		slog.Warn("polar webhook has no workspace_id in subscription metadata, skipping")
-		return nil
+	if res == nil || res.Subscription == nil {
+		return fmt.Errorf("polar subscription response is empty")
 	}
-
-	sub, err := p.subscriptionService.Subscription(workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get subscription: %w", err)
-	}
-
-	if planID != "" {
-		sub.PlanID = planID
-	}
-
-	sub.Provider = model.ProviderPolar
-	sub.ProviderCustomerID = &subscription.CustomerID
-	sub.ProviderSubscriptionID = &subscription.ID
-	sub.ClearCheckout()
-	sub.Status = p.mapPolarStatus(subscription.Status)
-
-	if subscription.Amount != nil {
-		sub.Amount = subscription.Amount
-	}
-
-	if subscription.Currency != nil {
-		sub.Currency = *subscription.Currency
-	}
-
-	if subscription.RecurringInterval != nil {
-		sub.Interval = subscription.RecurringInterval
-	}
-
-	if subscription.CurrentPeriodEnd != nil {
-		periodEnd, err := parseTime(*subscription.CurrentPeriodEnd)
-		if err == nil {
-			sub.CurrentPeriodEnd = &periodEnd
-		}
-	}
-
-	err = p.subscriptionService.UpdateSubscription(sub, providerEventID...)
-	if err != nil {
-		return fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	slog.Info("polar subscription created", "workspace_id", workspaceID, "plan_id", planID, "polar_sub_id", subscription.ID)
-	return nil
+	return p.subscriptionService.SyncProviderSubscription(p.Name(), p.providerSubscription(res.Subscription), webhookID)
 }
 
-func (p *PolarProvider) handleSubscriptionUpdated(data json.RawMessage, providerEventID ...string) error {
-	var subscription struct {
-		ID                string  `json:"id"`
-		Amount            *int    `json:"amount"`
-		Currency          *string `json:"currency"`
-		RecurringInterval *string `json:"recurring_interval"`
-		Status            string  `json:"status"`
-		CurrentPeriodEnd  *string `json:"current_period_end"`
-		EndedAt           *string `json:"ended_at"`
-		ProductID         *string `json:"product_id"`
+func (p *PolarProvider) providerSubscription(subscription *components.Subscription) service.ProviderSubscription {
+	remote := service.ProviderSubscription{
+		ID:               subscription.ID,
+		CustomerID:       subscription.CustomerID,
+		Status:           p.mapPolarStatus(subscription.Status),
+		CurrentPeriodEnd: subscription.CurrentPeriodEnd,
+		Amount:           int(subscription.Amount),
+		Currency:         subscription.Currency,
+		Ended:            subscription.EndedAt != nil,
 	}
-
-	err := json.Unmarshal(data, &subscription)
-	if err != nil {
-		return fmt.Errorf("failed to parse subscription data: %w", err)
+	if account, ok := subscription.Metadata["workspace_id"]; ok && account.Str != nil {
+		remote.AccountID = *account.Str
 	}
-
-	sub, err := p.subscriptionService.ByProviderSubscriptionID(subscription.ID)
-	if err != nil {
-		slog.Warn("polar subscription not found, skipping update", "polar_sub_id", subscription.ID)
-		return nil
+	if subscription.CancelAtPeriodEnd {
+		remote.Status = model.SubscriptionStatusCancelled
 	}
-
-	if subscription.EndedAt != nil {
-		err = p.subscriptionService.EndPaidAccess(sub, providerEventID...)
-		if err != nil {
-			return fmt.Errorf("failed to downgrade subscription: %w", err)
-		}
-		slog.Info("polar paid access ended", "workspace_id", sub.WorkspaceID, "polar_sub_id", subscription.ID)
-		return nil
-	}
-
-	if subscription.ProductID != nil {
-		planID := p.getLocalPlanID(*subscription.ProductID)
-		if planID != "" {
-			sub.PlanID = planID
-		}
-	}
-
-	providerSubID := subscription.ID
-	sub.ProviderSubscriptionID = &providerSubID
-
-	if subscription.Amount != nil {
-		sub.Amount = subscription.Amount
-	}
-
-	if subscription.Currency != nil {
-		sub.Currency = *subscription.Currency
-	}
-
-	if subscription.RecurringInterval != nil {
-		sub.Interval = subscription.RecurringInterval
-	}
-
-	if subscription.CurrentPeriodEnd != nil {
-		periodEnd, err := parseTime(*subscription.CurrentPeriodEnd)
-		if err == nil {
-			sub.CurrentPeriodEnd = &periodEnd
-		}
-	}
-
-	if subscription.Status != "" {
-		sub.Status = p.mapPolarStatus(subscription.Status)
-	}
-
-	err = p.subscriptionService.UpdateSubscription(sub, providerEventID...)
-	if err != nil {
-		return fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	slog.Info("polar subscription updated", "workspace_id", sub.WorkspaceID, "polar_sub_id", subscription.ID)
-	return nil
+	remote.PlanID, remote.Interval = p.getLocalPlan(subscription.ProductID)
+	return remote
 }
 
-func (p *PolarProvider) mapPolarStatus(status string) string {
+func (p *PolarProvider) mapPolarStatus(status components.SubscriptionStatus) string {
 	switch status {
-	case "active":
+	case components.SubscriptionStatusActive:
 		return model.SubscriptionStatusActive
-	case "trialing":
+	case components.SubscriptionStatusTrialing:
 		return model.SubscriptionStatusTrialing
-	case "past_due":
+	case components.SubscriptionStatusPastDue:
 		return model.SubscriptionStatusPastDue
-	case "incomplete":
+	case components.SubscriptionStatusIncomplete:
 		return model.SubscriptionStatusIncomplete
-	case "canceled", "cancelled":
-		return model.SubscriptionStatusCancelled
-	case "incomplete_expired", "revoked", "unpaid":
-		return model.SubscriptionStatusInactive
 	default:
-		return status
+		return model.SubscriptionStatusInactive
 	}
-}
-
-func (p *PolarProvider) handleSubscriptionCanceled(data json.RawMessage, providerEventID ...string) error {
-	var subData struct {
-		ID               string  `json:"id"`
-		CurrentPeriodEnd *string `json:"current_period_end"`
-	}
-
-	err := json.Unmarshal(data, &subData)
-	if err != nil {
-		return fmt.Errorf("failed to parse subscription data: %w", err)
-	}
-
-	sub, err := p.subscriptionService.ByProviderSubscriptionID(subData.ID)
-	if err != nil {
-		slog.Warn("polar subscription not found, ignoring cancellation", "polar_sub_id", subData.ID)
-		return nil
-	}
-
-	if sub.PlanID == model.SubscriptionPlanFree {
-		slog.Warn("polar subscription already free, ignoring cancellation")
-		return nil
-	}
-
-	sub.Status = model.SubscriptionStatusCancelled
-
-	if subData.CurrentPeriodEnd != nil {
-		periodEnd, err := parseTime(*subData.CurrentPeriodEnd)
-		if err == nil {
-			sub.CurrentPeriodEnd = &periodEnd
-		}
-	}
-
-	err = p.subscriptionService.UpdateSubscription(sub, providerEventID...)
-	if err != nil {
-		return fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	slog.Info("polar subscription canceled", "workspace_id", sub.WorkspaceID, "polar_sub_id", subData.ID)
-	return nil
-}
-
-func (p *PolarProvider) handleSubscriptionUncanceled(data json.RawMessage, providerEventID ...string) error {
-	var subData struct {
-		ID string `json:"id"`
-	}
-
-	err := json.Unmarshal(data, &subData)
-	if err != nil {
-		return fmt.Errorf("failed to parse subscription data: %w", err)
-	}
-
-	sub, err := p.subscriptionService.ByProviderSubscriptionID(subData.ID)
-	if err != nil {
-		slog.Warn("polar subscription not found, ignoring uncanceled event", "polar_sub_id", subData.ID)
-		return nil
-	}
-
-	sub.Status = model.SubscriptionStatusActive
-
-	err = p.subscriptionService.UpdateSubscription(sub, providerEventID...)
-	if err != nil {
-		return fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	slog.Info("polar subscription uncanceled", "workspace_id", sub.WorkspaceID, "polar_sub_id", subData.ID)
-	return nil
-}
-
-func (p *PolarProvider) handleSubscriptionRevoked(data json.RawMessage, providerEventID ...string) error {
-	var subData struct {
-		ID string `json:"id"`
-	}
-
-	err := json.Unmarshal(data, &subData)
-	if err != nil {
-		return fmt.Errorf("failed to parse subscription data: %w", err)
-	}
-
-	sub, err := p.subscriptionService.ByProviderSubscriptionID(subData.ID)
-	if err != nil {
-		slog.Warn("polar subscription not found, ignoring revoked event", "polar_sub_id", subData.ID)
-		return nil
-	}
-
-	if sub.PlanID == model.SubscriptionPlanFree {
-		slog.Warn("polar subscription already free, ignoring revoked event")
-		return nil
-	}
-
-	err = p.subscriptionService.EndPaidAccess(sub, providerEventID...)
-	if err != nil {
-		return fmt.Errorf("failed to downgrade subscription: %w", err)
-	}
-
-	slog.Info("polar paid access revoked", "workspace_id", sub.WorkspaceID, "polar_sub_id", subData.ID)
-	return nil
 }
 
 func (p *PolarProvider) getPolarProductID(planID, interval string) string {
@@ -478,13 +260,20 @@ func (p *PolarProvider) getPolarProductID(planID, interval string) string {
 	}
 }
 
-func (p *PolarProvider) getLocalPlanID(productID string) string {
+// getLocalPlan maps a Polar product to its plan and interval. Each plan and interval is its own Polar product.
+func (p *PolarProvider) getLocalPlan(productID string) (planID, interval string) {
 	switch productID {
-	case p.cfg.PolarProductIDProMonthly, p.cfg.PolarProductIDProYearly:
-		return model.SubscriptionPlanPro
-	case p.cfg.PolarProductIDEnterpriseMonthly, p.cfg.PolarProductIDEnterpriseYearly:
-		return model.SubscriptionPlanEnterprise
+	case "":
+		return "", ""
+	case p.cfg.PolarProductIDProMonthly:
+		return model.SubscriptionPlanPro, model.SubscriptionIntervalMonthly
+	case p.cfg.PolarProductIDProYearly:
+		return model.SubscriptionPlanPro, model.SubscriptionIntervalYearly
+	case p.cfg.PolarProductIDEnterpriseMonthly:
+		return model.SubscriptionPlanEnterprise, model.SubscriptionIntervalMonthly
+	case p.cfg.PolarProductIDEnterpriseYearly:
+		return model.SubscriptionPlanEnterprise, model.SubscriptionIntervalYearly
 	default:
-		return ""
+		return "", ""
 	}
 }

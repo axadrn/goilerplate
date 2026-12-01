@@ -8,14 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"{{.ModulePath}}/internal/config"
 	"{{.ModulePath}}/internal/model"
-	"{{.ModulePath}}/internal/repository"
 	"{{.ModulePath}}/internal/service"
 )
 
@@ -76,7 +77,7 @@ func (p *CreemProvider) CreateCheckoutURL(workspaceID, workspaceSlug, planID, in
 		return checkoutURL, nil
 	}
 
-	request := map[string]any{
+	body := map[string]any{
 		"product_id":  productID,
 		"request_id":  attemptID,
 		"success_url": fmt.Sprintf("%s/app/%s/billing", p.cfg.AppURL, workspaceSlug),
@@ -92,7 +93,7 @@ func (p *CreemProvider) CreateCheckoutURL(workspaceID, workspaceSlug, planID, in
 		ID          string `json:"id"`
 		CheckoutURL string `json:"checkout_url"`
 	}
-	status, err := p.post("/v1/checkouts", request, &checkout)
+	status, err := p.request(http.MethodPost, "/v1/checkouts", body, &checkout)
 	if err != nil {
 		if status >= 400 && status < 500 {
 			p.subscriptionService.RejectCheckout(workspaceID, attemptID)
@@ -123,7 +124,7 @@ func (p *CreemProvider) BillingManagementURL(workspaceID, workspaceSlug string) 
 	var portal struct {
 		URL string `json:"customer_portal_link"`
 	}
-	if _, err := p.post("/v1/customers/billing", map[string]string{"customer_id": *sub.ProviderCustomerID}, &portal); err != nil {
+	if _, err := p.request(http.MethodPost, "/v1/customers/billing", map[string]string{"customer_id": *sub.ProviderCustomerID}, &portal); err != nil {
 		return "", fmt.Errorf("failed to create customer portal link: %w", err)
 	}
 	if portal.URL == "" {
@@ -134,14 +135,18 @@ func (p *CreemProvider) BillingManagementURL(workspaceID, workspaceSlug string) 
 	return portal.URL, nil
 }
 
-// post sends a JSON request to the Creem API and decodes the JSON response.
+// request sends a request to the Creem API and decodes the JSON response.
 // It returns the HTTP status so callers can tell a rejected request from an outage.
-func (p *CreemProvider) post(path string, body, result any) (int, error) {
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return 0, err
+func (p *CreemProvider) request(method, path string, body, result any) (int, error) {
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return 0, err
+		}
+		payload = bytes.NewReader(encoded)
 	}
-	req, err := http.NewRequest(http.MethodPost, p.baseURL+path, bytes.NewReader(payload))
+	req, err := http.NewRequest(method, p.baseURL+path, payload)
 	if err != nil {
 		return 0, err
 	}
@@ -182,23 +187,46 @@ func (p *CreemProvider) HandleWebhook(payload []byte, headers http.Header) error
 
 	slog.Info("creem webhook received", "event_type", event.Type)
 
-	switch event.Type {
-	case "checkout.completed":
-		return p.handleCheckoutCompleted(event.Object, event.ID)
-	case "subscription.active", "subscription.paid", "subscription.trialing", "subscription.update",
-		"subscription.scheduled_cancel", "subscription.past_due", "subscription.unpaid", "subscription.paused":
-		return p.handleSubscriptionUpdated(event.Object, event.ID)
-	case "subscription.canceled":
-		return p.handleSubscriptionCanceled(event.Object, event.ID)
+	// The webhook only says which subscription changed. Its current state comes from Creem.
+	var object struct {
+		ID           string            `json:"id"`
+		Subscription creemRef          `json:"subscription"`
+		Metadata     map[string]string `json:"metadata"`
+	}
+	if err := json.Unmarshal(event.Object, &object); err != nil {
+		return fmt.Errorf("failed to parse webhook object: %w", err)
+	}
+
+	switch {
+	case event.Type == "checkout.completed":
+		if object.Subscription.ID == "" {
+			return nil
+		}
+		return p.syncSubscription(object.Subscription.ID, object.Metadata["workspace_id"], event.ID)
+	case strings.HasPrefix(event.Type, "subscription."):
+		return p.syncSubscription(object.ID, "", event.ID)
 	default:
-		slog.Warn("creem webhook unknown event type", "event_type", event.Type)
 		return nil
 	}
 }
 
-// creemRef reads a reference that Creem sends either as an ID string or as an object with an id.
+func (p *CreemProvider) syncSubscription(subscriptionID, workspaceID, eventID string) error {
+	var subscription creemSubscription
+	if _, err := p.request(http.MethodGet, "/v1/subscriptions?subscription_id="+url.QueryEscape(subscriptionID), nil, &subscription); err != nil {
+		return fmt.Errorf("failed to get creem subscription: %w", err)
+	}
+	remote := p.providerSubscription(subscription)
+	if remote.AccountID == "" {
+		remote.AccountID = workspaceID
+	}
+	return p.subscriptionService.SyncProviderSubscription(p.Name(), remote, eventID)
+}
+
+// creemRef reads a reference that Creem sends either as an ID string or as an object.
 type creemRef struct {
-	ID string `json:"id"`
+	ID       string `json:"id"`
+	Price    int    `json:"price"`
+	Currency string `json:"currency"`
 }
 
 func (r *creemRef) UnmarshalJSON(data []byte) error {
@@ -210,141 +238,35 @@ func (r *creemRef) UnmarshalJSON(data []byte) error {
 }
 
 type creemSubscription struct {
-	ID               string     `json:"id"`
-	Status           string     `json:"status"`
-	Customer         creemRef   `json:"customer"`
-	Product          creemRef   `json:"product"`
-	CurrentPeriodEnd *time.Time `json:"current_period_end_date"`
+	ID               string            `json:"id"`
+	Status           string            `json:"status"`
+	Customer         creemRef          `json:"customer"`
+	Product          creemRef          `json:"product"`
+	CurrentPeriodEnd *time.Time        `json:"current_period_end_date"`
+	Metadata         map[string]string `json:"metadata"`
 	Items            []struct {
 		ProductID string `json:"product_id"`
 	} `json:"items"`
-	LastTransaction *struct {
-		Amount   int    `json:"amount"`
-		Currency string `json:"currency"`
-	} `json:"last_transaction"`
 }
 
-// productID prefers the subscription item, which follows plan changes.
-func (s creemSubscription) productID() string {
-	if len(s.Items) > 0 && s.Items[0].ProductID != "" {
-		return s.Items[0].ProductID
+func (p *CreemProvider) providerSubscription(subscription creemSubscription) service.ProviderSubscription {
+	// The subscription item follows plan changes, the product may still name the first product.
+	productID := subscription.Product.ID
+	if len(subscription.Items) > 0 && subscription.Items[0].ProductID != "" {
+		productID = subscription.Items[0].ProductID
 	}
-	return s.Product.ID
-}
-
-func (p *CreemProvider) handleCheckoutCompleted(data json.RawMessage, providerEventID ...string) error {
-	var checkout struct {
-		Customer     creemRef           `json:"customer"`
-		Subscription *creemSubscription `json:"subscription"`
-		Order        struct {
-			Amount   int    `json:"amount"`
-			Currency string `json:"currency"`
-		} `json:"order"`
-		Metadata map[string]string `json:"metadata"`
+	remote := service.ProviderSubscription{
+		ID:               subscription.ID,
+		CustomerID:       subscription.Customer.ID,
+		AccountID:        subscription.Metadata["workspace_id"],
+		Status:           p.mapCreemStatus(subscription.Status),
+		CurrentPeriodEnd: subscription.CurrentPeriodEnd,
+		Amount:           subscription.Product.Price,
+		Currency:         subscription.Product.Currency,
+		Ended:            subscription.Status == "canceled",
 	}
-	if err := json.Unmarshal(data, &checkout); err != nil {
-		return fmt.Errorf("failed to parse checkout: %w", err)
-	}
-	if checkout.Subscription == nil {
-		slog.Warn("creem checkout has no subscription, skipping")
-		return nil
-	}
-
-	workspaceID := checkout.Metadata["workspace_id"]
-	if workspaceID == "" {
-		slog.Warn("creem checkout has no workspace_id in metadata, skipping")
-		return nil
-	}
-
-	sub, err := p.subscriptionService.Subscription(workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get subscription: %w", err)
-	}
-
-	planID, interval := p.getLocalPlan(checkout.Subscription.productID())
-	if planID == "" {
-		return fmt.Errorf("creem subscription %s has an unknown product", checkout.Subscription.ID)
-	}
-
-	sub.Provider = model.ProviderCreem
-	sub.ProviderCustomerID = &checkout.Customer.ID
-	sub.ProviderSubscriptionID = &checkout.Subscription.ID
-	sub.ClearCheckout()
-	sub.PlanID = planID
-	sub.Interval = &interval
-	sub.Status = p.mapCreemStatus(checkout.Subscription.Status)
-	sub.CurrentPeriodEnd = checkout.Subscription.CurrentPeriodEnd
-	sub.Amount = &checkout.Order.Amount
-	sub.Currency = strings.ToLower(checkout.Order.Currency)
-
-	if err := p.subscriptionService.UpdateSubscription(sub, providerEventID...); err != nil {
-		return fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	slog.Info("creem checkout completed", "workspace_id", workspaceID, "plan_id", planID, "creem_sub_id", checkout.Subscription.ID)
-	return nil
-}
-
-func (p *CreemProvider) handleSubscriptionUpdated(data json.RawMessage, providerEventID ...string) error {
-	var subscription creemSubscription
-	if err := json.Unmarshal(data, &subscription); err != nil {
-		return fmt.Errorf("failed to parse subscription: %w", err)
-	}
-
-	sub, err := p.subscriptionService.ByProviderSubscriptionID(subscription.ID)
-	if errors.Is(err, repository.ErrSubscriptionNotFound) {
-		slog.Warn("creem subscription not found, skipping update", "creem_sub_id", subscription.ID)
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-
-	if planID, interval := p.getLocalPlan(subscription.productID()); planID != "" {
-		sub.PlanID = planID
-		sub.Interval = &interval
-	}
-
-	sub.Status = p.mapCreemStatus(subscription.Status)
-	if subscription.CurrentPeriodEnd != nil {
-		sub.CurrentPeriodEnd = subscription.CurrentPeriodEnd
-	}
-	if subscription.LastTransaction != nil {
-		sub.Amount = &subscription.LastTransaction.Amount
-		sub.Currency = strings.ToLower(subscription.LastTransaction.Currency)
-	}
-
-	if err := p.subscriptionService.UpdateSubscription(sub, providerEventID...); err != nil {
-		return fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	slog.Info("creem subscription updated", "workspace_id", sub.WorkspaceID, "creem_sub_id", subscription.ID, "status", sub.Status)
-	return nil
-}
-
-func (p *CreemProvider) handleSubscriptionCanceled(data json.RawMessage, providerEventID ...string) error {
-	var subscription struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(data, &subscription); err != nil {
-		return fmt.Errorf("failed to parse subscription: %w", err)
-	}
-
-	sub, err := p.subscriptionService.ByProviderSubscriptionID(subscription.ID)
-	if errors.Is(err, repository.ErrSubscriptionNotFound) {
-		slog.Warn("creem subscription not found, ignoring cancellation", "creem_sub_id", subscription.ID)
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-
-	if err := p.subscriptionService.EndPaidAccess(sub, providerEventID...); err != nil {
-		return fmt.Errorf("failed to downgrade subscription: %w", err)
-	}
-
-	slog.Info("creem paid access ended", "workspace_id", sub.WorkspaceID, "creem_sub_id", subscription.ID)
-	return nil
+	remote.PlanID, remote.Interval = p.getLocalPlan(productID)
+	return remote
 }
 
 func (p *CreemProvider) mapCreemStatus(status string) string {
@@ -356,7 +278,7 @@ func (p *CreemProvider) mapCreemStatus(status string) string {
 	case "past_due", "unpaid":
 		return model.SubscriptionStatusPastDue
 	case "scheduled_cancel":
-		// Paid until current_period_end_date, then Creem sends subscription.canceled.
+		// Paid until current_period_end_date, then Creem cancels the subscription.
 		return model.SubscriptionStatusCancelled
 	default:
 		return model.SubscriptionStatusInactive

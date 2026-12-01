@@ -2,6 +2,25 @@
 
 What shipped in goilerplate, newest first.
 
+## v4.1.0
+
+December 1, 2026
+
+**In short:** Creem is the third payment provider, and billing webhooks are simpler and safe against late or repeated events.
+
+### New
+- **Creem payments**: pick it with `goilerplate new --payment creem`, in the wizard or in the builder. Checkout, customer portal and signed webhooks, with or without workspaces.
+
+### Changed
+- **Billing webhooks**: a webhook now only says which subscription changed. The app reads its current state from Stripe, Polar or Creem and stores that, so a late or repeated event can no longer bring back an old state.
+- **Stripe webhook events**: the app needs `checkout.session.completed` and `customer.subscription.created`, `.updated` and `.deleted`. The `invoice.*` events are no longer used.
+
+### Fixed
+- **Polar yearly price**: a yearly Polar subscription showed its price per month. It shows per year now.
+
+### Upgrade
+Install the new CLI: `go install github.com/axadrn/goilerplate/v4/cmd/goilerplate@latest`. In an existing project, `goilerplate update` brings the new billing code.
+
 ## v4.0.3
 
 November 29, 2026

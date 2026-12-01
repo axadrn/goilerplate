@@ -98,15 +98,6 @@ func (s *SubscriptionService) ByProviderSubscriptionID(providerSubID string) (*m
 	return sub, nil
 }
 
-func (s *SubscriptionService) ByProviderCustomerID(providerCustomerID string) (*model.Subscription, error) {
-	sub, err := s.repo.ByProviderCustomerID(providerCustomerID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get subscription by provider customer ID: %w", err)
-	}
-
-	return sub, nil
-}
-
 func (s *SubscriptionService) UpdateSubscription(sub *model.Subscription, providerEventID ...string) error {
 	sub.UpdatedAt = time.Now()
 
@@ -148,48 +139,6 @@ func (s *SubscriptionService) RejectCheckout(workspaceID, attemptID string) {
 	_ = s.repo.RejectCheckout(workspaceID, attemptID, time.Now())
 }
 
-func (s *SubscriptionService) UpdateProviderState(
-	sub *model.Subscription,
-	providerSubscriptionID string,
-	stateUpdatedAt time.Time,
-	subscriptionCreatedAt *time.Time,
-) (bool, error) {
-	sub.UpdatedAt = time.Now()
-	updated, err := s.repo.UpdateIfProviderStateNewer(sub, providerSubscriptionID, stateUpdatedAt, subscriptionCreatedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to update provider subscription state: %w", err)
-	}
-	auditSubscription := sub
-	if !updated {
-		auditSubscription, err = s.repo.ByWorkspaceID(sub.WorkspaceID)
-		if err != nil {
-			return false, fmt.Errorf("load current subscription for audit: %w", err)
-		}
-	}
-	if err := s.recordSubscriptionUpdate(auditSubscription, ""); err != nil {
-		return updated, fmt.Errorf("record subscription audit event: %w", err)
-	}
-	return updated, nil
-}
-
-func (s *SubscriptionService) UpdateProviderPayment(sub *model.Subscription, providerSubscriptionID string, paymentUpdatedAt time.Time) (bool, error) {
-	sub.UpdatedAt = time.Now()
-	updated, err := s.repo.UpdateIfProviderPaymentNewer(sub, providerSubscriptionID, paymentUpdatedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to update provider payment state: %w", err)
-	}
-	return updated, nil
-}
-
-func (s *SubscriptionService) UpdateProviderOrder(sub *model.Subscription, orderUpdatedAt time.Time) (bool, error) {
-	sub.UpdatedAt = time.Now()
-	updated, err := s.repo.UpdateIfProviderOrderNewer(sub, orderUpdatedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to update provider order state: %w", err)
-	}
-	return updated, nil
-}
-
 func (s *SubscriptionService) EndPaidAccess(sub *model.Subscription, providerEventID ...string) error {
 	sub.Status = model.SubscriptionStatusInactive
 	sub.ProviderSubscriptionID = nil
@@ -200,6 +149,37 @@ func (s *SubscriptionService) EndPaidAccess(sub *model.Subscription, providerEve
 	sub.ClearCheckout()
 
 	return s.UpdateSubscription(sub, providerEventID...)
+}
+
+// SyncProviderSubscription stores the provider's current state of a subscription.
+// The first sync links the subscription to the workspace that started the checkout.
+func (s *SubscriptionService) SyncProviderSubscription(provider string, remote ProviderSubscription, providerEventID string) error {
+	sub, err := s.repo.ByProviderSubscriptionID(remote.ID)
+	if errors.Is(err, repository.ErrSubscriptionNotFound) {
+		if remote.Ended || remote.AccountID == "" {
+			return nil
+		}
+		sub, err = s.repo.ByWorkspaceID(remote.AccountID)
+		if err == nil && sub.HasProviderSubscription() {
+			// The workspace already has another subscription. Leave it alone.
+			return nil
+		}
+		if err == nil {
+			sub.ClearCheckout()
+		}
+	}
+	if errors.Is(err, repository.ErrSubscriptionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to get subscription: %w", err)
+	}
+
+	if remote.Ended {
+		return s.EndPaidAccess(sub, providerEventID)
+	}
+	applyProviderSubscription(sub, provider, remote)
+	return s.UpdateSubscription(sub, providerEventID)
 }
 
 func (s *SubscriptionService) recordSubscriptionUpdate(sub *model.Subscription, providerEventID string) error {

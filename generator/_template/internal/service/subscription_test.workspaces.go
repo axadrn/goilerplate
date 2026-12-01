@@ -209,22 +209,14 @@ func TestCheckoutStateRejectsConcurrentCreationAndReusesOpenURL(t *testing.T) {
 	if _, _, _, err := subscriptions.BeginCheckout(fixture.Workspace.ID, model.ProviderStripe, model.SubscriptionPlanPro, model.SubscriptionIntervalMonthly, expiresAt, pendingUntil); !errors.Is(err, repository.ErrCheckoutSelection) {
 		t.Fatalf("different provider error = %v, want ErrCheckoutSelection", err)
 	}
+	remote := ProviderSubscription{
+		ID: "checkout-marker-subscription", CustomerID: "customer", AccountID: fixture.Workspace.ID,
+		PlanID: model.SubscriptionPlanPro, Interval: model.SubscriptionIntervalMonthly, Status: model.SubscriptionStatusActive,
+	}
+	if err := subscriptions.SyncProviderSubscription(model.ProviderPolar, remote, ""); err != nil {
+		t.Fatalf("SyncProviderSubscription() error = %v", err)
+	}
 	stored, err := repo.ByWorkspaceID(fixture.Workspace.ID)
-	if err != nil {
-		t.Fatalf("subscription lookup: %v", err)
-	}
-
-	providerSubscriptionID := "checkout-marker-subscription"
-	stateTime := time.Now()
-	stored.Provider = model.ProviderPolar
-	stored.ProviderSubscriptionID = &providerSubscriptionID
-	stored.PlanID = model.SubscriptionPlanPro
-	stored.ProviderSubscriptionCreatedAt = &stateTime
-	stored.ProviderStateUpdatedAt = &stateTime
-	if updated, err := subscriptions.UpdateProviderState(stored, providerSubscriptionID, stateTime, &stateTime); err != nil || !updated {
-		t.Fatalf("UpdateProviderState() updated = %t, error = %v", updated, err)
-	}
-	stored, err = repo.ByWorkspaceID(fixture.Workspace.ID)
 	if err != nil || stored.CheckoutPendingUntil != nil {
 		t.Fatalf("provider state retained checkout marker: %#v, error = %v", stored, err)
 	}
@@ -319,5 +311,83 @@ func TestConcurrentCheckoutCreationAllowsOneProviderAttempt(t *testing.T) {
 	}
 	if successes != 1 || pending != 11 {
 		t.Fatalf("successful attempts = %d, pending attempts = %d", successes, pending)
+	}
+}
+
+func TestSyncProviderSubscriptionLinksThenUpdatesBySubscriptionID(t *testing.T) {
+	database := testutil.NewDatabase(t)
+	fixture := testutil.SeedUser(t, database, testutil.UserOptions{ID: "sync-link"})
+	subscriptions := NewSubscriptionService(repository.NewSubscriptionRepository(database), repository.NewAdminRepository(database))
+	remote := ProviderSubscription{
+		ID: "sub_1", CustomerID: "cus_1", AccountID: fixture.Workspace.ID,
+		PlanID: model.SubscriptionPlanPro, Interval: model.SubscriptionIntervalMonthly,
+		Status: model.SubscriptionStatusActive, Amount: 1000, Currency: "EUR",
+	}
+	if err := subscriptions.SyncProviderSubscription(model.ProviderStripe, remote, ""); err != nil {
+		t.Fatalf("link SyncProviderSubscription() error = %v", err)
+	}
+
+	// Later webhooks carry no account. The subscription ID finds it.
+	remote.AccountID = ""
+	remote.PlanID, remote.Interval = model.SubscriptionPlanEnterprise, model.SubscriptionIntervalYearly
+	if err := subscriptions.SyncProviderSubscription(model.ProviderStripe, remote, ""); err != nil {
+		t.Fatalf("update SyncProviderSubscription() error = %v", err)
+	}
+
+	sub, err := subscriptions.Subscription(fixture.Workspace.ID)
+	if err != nil {
+		t.Fatalf("Subscription() error = %v", err)
+	}
+	if sub.Provider != model.ProviderStripe || sub.ProviderSubscriptionID == nil || *sub.ProviderSubscriptionID != "sub_1" ||
+		sub.PlanID != model.SubscriptionPlanEnterprise || sub.Interval == nil || *sub.Interval != model.SubscriptionIntervalYearly ||
+		sub.Amount == nil || *sub.Amount != 1000 || sub.Currency != "eur" || !sub.IsActive() {
+		t.Fatalf("subscription = %#v", sub)
+	}
+}
+
+func TestSyncProviderSubscriptionEndsAccessOnce(t *testing.T) {
+	database := testutil.NewDatabase(t)
+	fixture := testutil.SeedUser(t, database, testutil.UserOptions{ID: "sync-end"})
+	subscriptions := NewSubscriptionService(repository.NewSubscriptionRepository(database), repository.NewAdminRepository(database))
+	remote := ProviderSubscription{ID: "sub_1", AccountID: fixture.Workspace.ID, PlanID: model.SubscriptionPlanPro, Status: model.SubscriptionStatusActive}
+	if err := subscriptions.SyncProviderSubscription(model.ProviderStripe, remote, ""); err != nil {
+		t.Fatalf("link SyncProviderSubscription() error = %v", err)
+	}
+
+	remote.Ended = true
+	for range 2 {
+		// The second sync is a repeated webhook for a subscription that is already unlinked.
+		if err := subscriptions.SyncProviderSubscription(model.ProviderStripe, remote, ""); err != nil {
+			t.Fatalf("end SyncProviderSubscription() error = %v", err)
+		}
+	}
+
+	sub, err := subscriptions.Subscription(fixture.Workspace.ID)
+	if err != nil {
+		t.Fatalf("Subscription() error = %v", err)
+	}
+	if sub.HasProviderSubscription() || sub.IsActive() {
+		t.Fatalf("ended subscription = %#v", sub)
+	}
+}
+
+func TestSyncProviderSubscriptionKeepsTheLinkedSubscription(t *testing.T) {
+	database := testutil.NewDatabase(t)
+	fixture := testutil.SeedUser(t, database, testutil.UserOptions{ID: "sync-other"})
+	subscriptions := NewSubscriptionService(repository.NewSubscriptionRepository(database), repository.NewAdminRepository(database))
+	first := ProviderSubscription{ID: "sub_1", AccountID: fixture.Workspace.ID, PlanID: model.SubscriptionPlanPro, Status: model.SubscriptionStatusActive}
+	second := ProviderSubscription{ID: "sub_2", AccountID: fixture.Workspace.ID, PlanID: model.SubscriptionPlanEnterprise, Status: model.SubscriptionStatusActive}
+	for _, remote := range []ProviderSubscription{first, second} {
+		if err := subscriptions.SyncProviderSubscription(model.ProviderStripe, remote, ""); err != nil {
+			t.Fatalf("SyncProviderSubscription(%s) error = %v", remote.ID, err)
+		}
+	}
+
+	sub, err := subscriptions.Subscription(fixture.Workspace.ID)
+	if err != nil {
+		t.Fatalf("Subscription() error = %v", err)
+	}
+	if sub.ProviderSubscriptionID == nil || *sub.ProviderSubscriptionID != "sub_1" || sub.PlanID != model.SubscriptionPlanPro {
+		t.Fatalf("subscription = %#v, want sub_1 to stay linked", sub)
 	}
 }

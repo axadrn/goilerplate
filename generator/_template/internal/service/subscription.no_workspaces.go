@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -81,15 +82,6 @@ func (s *SubscriptionService) ByProviderSubscriptionID(providerSubID string) (*m
 	return sub, nil
 }
 
-func (s *SubscriptionService) ByProviderCustomerID(providerCustomerID string) (*model.Subscription, error) {
-	sub, err := s.repo.ByProviderCustomerID(providerCustomerID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get subscription by provider customer ID: %w", err)
-	}
-
-	return sub, nil
-}
-
 func (s *SubscriptionService) UpdateSubscription(sub *model.Subscription) error {
 	sub.UpdatedAt = time.Now()
 
@@ -101,38 +93,6 @@ func (s *SubscriptionService) UpdateSubscription(sub *model.Subscription) error 
 	return nil
 }
 
-func (s *SubscriptionService) UpdateProviderState(
-	sub *model.Subscription,
-	providerSubscriptionID string,
-	stateUpdatedAt time.Time,
-	subscriptionCreatedAt *time.Time,
-) (bool, error) {
-	sub.UpdatedAt = time.Now()
-	updated, err := s.repo.UpdateIfProviderStateNewer(sub, providerSubscriptionID, stateUpdatedAt, subscriptionCreatedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to update provider subscription state: %w", err)
-	}
-	return updated, nil
-}
-
-func (s *SubscriptionService) UpdateProviderPayment(sub *model.Subscription, providerSubscriptionID string, paymentUpdatedAt time.Time) (bool, error) {
-	sub.UpdatedAt = time.Now()
-	updated, err := s.repo.UpdateIfProviderPaymentNewer(sub, providerSubscriptionID, paymentUpdatedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to update provider payment state: %w", err)
-	}
-	return updated, nil
-}
-
-func (s *SubscriptionService) UpdateProviderOrder(sub *model.Subscription, orderUpdatedAt time.Time) (bool, error) {
-	sub.UpdatedAt = time.Now()
-	updated, err := s.repo.UpdateIfProviderOrderNewer(sub, orderUpdatedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to update provider order state: %w", err)
-	}
-	return updated, nil
-}
-
 func (s *SubscriptionService) EndPaidAccess(sub *model.Subscription) error {
 	sub.Status = model.SubscriptionStatusInactive
 	sub.ProviderSubscriptionID = nil
@@ -141,5 +101,33 @@ func (s *SubscriptionService) EndPaidAccess(sub *model.Subscription) error {
 	sub.Currency = ""
 	sub.Interval = nil
 
+	return s.UpdateSubscription(sub)
+}
+
+// SyncProviderSubscription stores the provider's current state of a subscription.
+// The first sync links the subscription to the user that started the checkout.
+func (s *SubscriptionService) SyncProviderSubscription(provider string, remote ProviderSubscription) error {
+	sub, err := s.repo.ByProviderSubscriptionID(remote.ID)
+	if errors.Is(err, repository.ErrSubscriptionNotFound) {
+		if remote.Ended || remote.AccountID == "" {
+			return nil
+		}
+		sub, err = s.repo.ByUserID(remote.AccountID)
+		if err == nil && sub.HasProviderSubscription() {
+			// The user already has another subscription. Leave it alone.
+			return nil
+		}
+	}
+	if errors.Is(err, repository.ErrSubscriptionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to get subscription: %w", err)
+	}
+
+	if remote.Ended {
+		return s.EndPaidAccess(sub)
+	}
+	applyProviderSubscription(sub, provider, remote)
 	return s.UpdateSubscription(sub)
 }
