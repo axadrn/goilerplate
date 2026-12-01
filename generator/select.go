@@ -286,7 +286,7 @@ func (t Template) requireAxes(config Config) error {
 		{enabled: config.IsSvelte(), word: string(FrameworkSvelte), message: fmt.Sprintf("SvelteKit needs goilerplate %s or newer", SvelteFirstVersion)},
 		{enabled: config.API, axis: "api", message: fmt.Sprintf("The JSON API and Headless need goilerplate %s or newer", APIFirstVersion)},
 		{enabled: config.MCP, axis: "mcp", message: fmt.Sprintf("The MCP server needs goilerplate %s or newer", MCPFirstVersion)},
-		{enabled: config.Payment == PaymentCreem, word: string(PaymentCreem), message: "Choose a newer template version to use Creem"},
+		{enabled: config.Payment == PaymentCreem, word: string(PaymentCreem), message: fmt.Sprintf("Creem needs goilerplate %s or newer", CreemFirstVersion)},
 	}
 	for _, check := range checks {
 		if !check.enabled {

@@ -372,24 +372,11 @@ func (c *Config) validatePayments() []error {
 {{- else if eq .Payment "creem" }}
 		require("CREEM_API_KEY", c.CreemAPIKey)
 		require("CREEM_WEBHOOK_SECRET", c.CreemWebhookSecret)
-		products := []struct{ key, id string }{
-			{"CREEM_PRODUCT_ID_PRO_MONTHLY", c.CreemProductIDProMonthly},
-			{"CREEM_PRODUCT_ID_PRO_YEARLY", c.CreemProductIDProYearly},
-			{"CREEM_PRODUCT_ID_ENTERPRISE_MONTHLY", c.CreemProductIDEnterpriseMonthly},
-			{"CREEM_PRODUCT_ID_ENTERPRISE_YEARLY", c.CreemProductIDEnterpriseYearly},
-		}
-		seen := make(map[string]string)
-		for _, product := range products {
-			if c.IsProduction() {
-				require(product.key, product.id)
-			}
-			if product.id == "" {
-				continue
-			}
-			if previous, exists := seen[product.id]; exists {
-				errs = append(errs, fmt.Errorf("%s and %s must use different Creem products", previous, product.key))
-			}
-			seen[product.id] = product.key
+		if c.IsProduction() {
+			require("CREEM_PRODUCT_ID_PRO_MONTHLY", c.CreemProductIDProMonthly)
+			require("CREEM_PRODUCT_ID_PRO_YEARLY", c.CreemProductIDProYearly)
+			require("CREEM_PRODUCT_ID_ENTERPRISE_MONTHLY", c.CreemProductIDEnterpriseMonthly)
+			require("CREEM_PRODUCT_ID_ENTERPRISE_YEARLY", c.CreemProductIDEnterpriseYearly)
 		}
 {{- else if eq .Payment "stripe" }}
 		require("STRIPE_SECRET_KEY", c.StripeSecretKey)

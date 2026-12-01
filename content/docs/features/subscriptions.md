@@ -56,7 +56,7 @@ The in-app Manage subscription button creates a short-lived Polar Customer Porta
 
 Select Creem with `goilerplate new --payment creem` or in the builder. In [Creem Test Mode](https://docs.creem.io/getting-started/test-mode), create one recurring product per plan and interval you offer. The default catalog has Pro and Enterprise, each with monthly and yearly billing. Set up the same products in live mode before going to production.
 
-Register `https://your-app.example/webhooks/payment` in Creem and copy the signing secret. If you select individual [webhook events](https://docs.creem.io/code/webhooks), enable `checkout.completed`, `subscription.active`, `subscription.paid`, `subscription.trialing`, `subscription.update`, `subscription.scheduled_cancel`, `subscription.canceled`, `subscription.past_due`, `subscription.unpaid`, `subscription.expired`, and `subscription.paused`.
+Register `https://your-app.example/webhooks/payment` in Creem and copy the signing secret. If you select individual [webhook events](https://docs.creem.io/code/webhooks), enable `checkout.completed`, `subscription.active`, `subscription.paid`, `subscription.trialing`, `subscription.update`, `subscription.scheduled_cancel`, `subscription.canceled`, `subscription.past_due`, `subscription.unpaid`, and `subscription.paused`.
 
 ```env
 CREEM_API_KEY=creem_test_xxx
@@ -69,7 +69,7 @@ CREEM_PRODUCT_ID_ENTERPRISE_YEARLY=prod_enterprise_yearly_xxx
 
 Development uses the test API, and production uses the live API. Set `CREEM_SANDBOX_MODE` to override the default. Use credentials, webhook secrets, and product IDs from the same mode.
 
-The in-app Manage subscription button opens the [Creem Customer Portal](https://docs.creem.io/features/customer-portal). Customers sign in with the email they used at checkout to manage cards, view invoices, and cancel. Enable self-service upgrades in a Creem product bundle if you want customers to switch plans there.
+The in-app Manage subscription button creates a [Creem Customer Portal](https://docs.creem.io/features/customer-portal) link for the paying customer. Customers manage cards, view invoices, and cancel there. Enable self-service upgrades in a Creem product bundle if you want customers to switch plans there.
 
 ## Local source of truth
 
