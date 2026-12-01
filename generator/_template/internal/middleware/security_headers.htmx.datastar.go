@@ -222,7 +222,7 @@ func SecurityHeaders(cfg SecurityHeadersConfig, next http.Handler) http.Handler 
 			"connect-src 'self' " + umamiCsp + " https://" + plausibleHost + " https://*.google-analytics.com https://analytics.google.com",
 			"frame-ancestors 'none'",
 			"base-uri 'self'",
-			"form-action 'self' https://sandbox.polar.sh https://polar.sh https://checkout.stripe.com",
+			"form-action 'self' https://sandbox.polar.sh https://polar.sh https://checkout.stripe.com https://checkout.creem.io https://creem.io",
 		}, "; ")
 
 		w.Header().Set("Content-Security-Policy", cspPolicy)

@@ -32,6 +32,9 @@ const MCPFirstVersion = "v3.1.0"
 // frontend.
 const SvelteFirstVersion = "v3.1.0"
 
+// CreemFirstVersion is the first release whose template ships Creem payments.
+const CreemFirstVersion = "v4.1.0"
+
 // UnsupportedForVersionError names a selection the requested template version
 // does not ship. It matches ErrUnsupportedForVersion with errors.Is.
 type UnsupportedForVersionError struct {
