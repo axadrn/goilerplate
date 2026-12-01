@@ -1,24 +1,22 @@
 package payment
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/polarsource/polar-go/models/components"
 	"{{.ModulePath}}/internal/config"
 	"{{.ModulePath}}/internal/model"
-	"{{.ModulePath}}/internal/repository"
-	"{{.ModulePath}}/internal/service"
-	"{{.ModulePath}}/internal/testutil"
 )
 
 func TestPolarMapsProviderStatuses(t *testing.T) {
 	provider := &PolarProvider{}
-	tests := map[string]string{
+	tests := map[components.SubscriptionStatus]string{
 		"active": model.SubscriptionStatusActive, "trialing": model.SubscriptionStatusTrialing,
 		"past_due": model.SubscriptionStatusPastDue, "incomplete": model.SubscriptionStatusIncomplete,
-		"canceled": model.SubscriptionStatusCancelled, "revoked": model.SubscriptionStatusInactive,
+		"unpaid": model.SubscriptionStatusInactive, "incomplete_expired": model.SubscriptionStatusInactive,
 	}
 	for input, want := range tests {
 		if got := provider.mapPolarStatus(input); got != want {
@@ -38,24 +36,27 @@ func TestPolarRejectsInvalidWebhookSignature(t *testing.T) {
 	}
 }
 
-func TestPolarWebhookBindsSubscriptionToUser(t *testing.T) {
-	database := testutil.NewDatabase(t)
-	fixture := testutil.SeedUser(t, database, testutil.UserOptions{ID: "polar-user"})
-	subscriptions := service.NewSubscriptionService(repository.NewSubscriptionRepository(database))
-	provider := NewPolarProvider(&config.Config{PolarSandboxMode: true}, subscriptions)
-	payload, _ := json.Marshal(map[string]any{
-		"id": "polar-subscription-1", "customer_id": "polar-customer-1", "status": "active",
-		"metadata": map[string]string{"user_id": fixture.User.ID, "plan_id": model.SubscriptionPlanPro},
+func TestPolarSubscriptionMapsToLocalState(t *testing.T) {
+	provider := &PolarProvider{cfg: &config.Config{PolarProductIDProYearly: "product_pro_yearly"}}
+	periodEnd := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	remote := provider.providerSubscription(&components.Subscription{
+		ID: "sub_1", Status: components.SubscriptionStatusTrialing, CustomerID: "customer_1",
+		ProductID: "product_pro_yearly", Amount: 19000, Currency: "usd", CurrentPeriodEnd: &periodEnd,
+		Metadata: map[string]components.Metadata{"user_id": components.CreateMetadataStr("account-1")},
 	})
+	if remote.ID != "sub_1" || remote.CustomerID != "customer_1" || remote.AccountID != "account-1" ||
+		remote.PlanID != model.SubscriptionPlanPro || remote.Interval != model.SubscriptionIntervalYearly ||
+		remote.Status != model.SubscriptionStatusTrialing || remote.Amount != 19000 || remote.Currency != "usd" ||
+		remote.CurrentPeriodEnd == nil || !remote.CurrentPeriodEnd.Equal(periodEnd) || remote.Ended {
+		t.Fatalf("providerSubscription() = %#v", remote)
+	}
+}
 
-	if err := provider.handleSubscriptionCreated(payload); err != nil {
-		t.Fatalf("handleSubscriptionCreated() error = %v", err)
-	}
-	subscription, err := subscriptions.Subscription(fixture.User.ID)
-	if err != nil {
-		t.Fatalf("Subscription() error = %v", err)
-	}
-	if subscription.Provider != model.ProviderPolar || subscription.PlanID != model.SubscriptionPlanPro || stringValue(subscription.ProviderCustomerID) != "polar-customer-1" {
-		t.Fatalf("user subscription = %#v", subscription)
+func TestPolarEndedSubscriptionEndsAccess(t *testing.T) {
+	provider := &PolarProvider{cfg: &config.Config{}}
+	endedAt := time.Now()
+	remote := provider.providerSubscription(&components.Subscription{ID: "sub_1", Status: components.SubscriptionStatusCanceled, EndedAt: &endedAt})
+	if !remote.Ended {
+		t.Fatalf("ended subscription = %#v, want ended", remote)
 	}
 }

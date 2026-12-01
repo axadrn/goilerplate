@@ -69,9 +69,7 @@ Cross-tenant access returns not found. Role changes and final-Owner checks are r
 - Bounded request bodies.
 - Replay tolerance where the provider supplies signed timestamps.
 - Exact provider object binding.
-- Duplicate event protection.
-- Atomic ordering checks.
-- Fail-closed behavior for conflicting states.
+- Every webhook stores the subscription's current state from the provider's API, so duplicate and reordered events are harmless.
 
 ## File uploads
 

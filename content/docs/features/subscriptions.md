@@ -22,7 +22,7 @@ Only that provider enters the project. All adapters produce the same local subsc
 - Monthly and yearly intervals.
 - Provider-hosted billing management.
 - Cancellation and grace-period synchronization.
-- Idempotent, order-safe provider synchronization.
+- Webhooks that read the current subscription state, so order does not matter.
 - Central plan and feature catalog.
 - Freemium, trial, and paid-only signup policies.
 - Feature, resource, seat, quota, and lifecycle gates.
@@ -46,9 +46,13 @@ STRIPE_PRICE_ID_ENTERPRISE_MONTHLY=price_xxx
 STRIPE_PRICE_ID_ENTERPRISE_YEARLY=price_xxx
 ```
 
+Register `https://your-app.example/webhooks/payment` in Stripe with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, and `customer.subscription.deleted`.
+
 ## Polar
 
 Polar is useful when you want a developer-focused Merchant of Record. Test and production resources are separate. Before going live, create the production products and prices. Add the production API keys and webhook secrets too.
+
+Register `https://your-app.example/webhooks/payment` in Polar with every `subscription.*` event.
 
 The in-app Manage subscription button creates a short-lived Polar Customer Portal session for the selected workspace. Customers change plans, payment methods, invoices, and cancellations there. The generated app does not duplicate those controls.
 
@@ -56,7 +60,7 @@ The in-app Manage subscription button creates a short-lived Polar Customer Porta
 
 Select Creem with `goilerplate new --payment creem` or in the builder. In [Creem Test Mode](https://docs.creem.io/getting-started/test-mode), create one recurring product per plan and interval you offer. The default catalog has Pro and Enterprise, each with monthly and yearly billing. Set up the same products in live mode before going to production.
 
-Register `https://your-app.example/webhooks/payment` in Creem and copy the signing secret. If you select individual [webhook events](https://docs.creem.io/code/webhooks), enable `checkout.completed`, `subscription.active`, `subscription.paid`, `subscription.trialing`, `subscription.update`, `subscription.scheduled_cancel`, `subscription.canceled`, `subscription.past_due`, `subscription.unpaid`, and `subscription.paused`.
+Register `https://your-app.example/webhooks/payment` in Creem and copy the signing secret. If you select individual [webhook events](https://docs.creem.io/code/webhooks), enable `checkout.completed` and every `subscription.*` event.
 
 ```env
 CREEM_API_KEY=creem_test_xxx
@@ -75,7 +79,7 @@ The in-app Manage subscription button creates a [Creem Customer Portal](https://
 
 The application database decides current access. Product requests never call the provider to ask whether a user is paid.
 
-Webhooks update local state. Every update carries provider identity and ordering data. Older events lose. Duplicate events do nothing. Conflicting events with the same provider timestamp fail closed for reconciliation.
+A webhook only tells the app which subscription changed. The app then reads that subscription's current state from the provider's API and stores it. So late, repeated, or reordered webhooks always store the newest state.
 
 ## Plans are product code
 
