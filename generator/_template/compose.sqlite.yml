@@ -3,10 +3,6 @@
 services:
   web:
     build: .
+    expose: ["8090"]
     volumes:
       - ./data:/app/data
-
-# moin reads this block. Docker ignores x- blocks.
-x-moin:
-  port: 8090
-  health: /healthz

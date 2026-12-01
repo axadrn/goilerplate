@@ -678,7 +678,7 @@ func Configurator() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</div><aside class=\"min-w-0\"><div class=\"grid gap-3 lg:sticky lg:top-28\"><div class=\"ops-term overflow-hidden rounded-4xl bg-terminal text-terminal-foreground\"><div class=\"flex items-center justify-between gap-3 border-b border-terminal-foreground/10 px-5 py-3.5\"><span class=\"text-xs text-terminal-foreground/50\">macOS · Linux · WSL</span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</div><aside class=\"min-w-0\"><div class=\"grid gap-3 lg:sticky lg:top-28\"><div class=\"term overflow-hidden rounded-4xl bg-terminal text-terminal-foreground\"><div class=\"flex items-center justify-between gap-3 border-b border-terminal-foreground/10 px-5 py-3.5\"><span class=\"text-xs text-terminal-foreground/50\">macOS · Linux · WSL</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -934,7 +934,7 @@ func configuratorCode(id, command, label string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<div class=\"ops-term flex items-start overflow-hidden rounded-3xl bg-terminal text-terminal-foreground\"><pre class=\"min-w-0 flex-1 overflow-x-auto py-4 pl-5 font-mono text-[13px] leading-6 sm:text-[14px]\"><code id=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<div class=\"term flex items-start overflow-hidden rounded-3xl bg-terminal text-terminal-foreground\"><pre class=\"min-w-0 flex-1 overflow-x-auto py-4 pl-5 font-mono text-[13px] leading-6 sm:text-[14px]\"><code id=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

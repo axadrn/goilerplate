@@ -83,19 +83,21 @@ func healthcheck() int {
 
 // redirects sends the URLs of the paid site and moved docs somewhere useful.
 var redirects = map[string]string{
-	"/pricing":                        "/",
-	"/license":                        "/",
-	"/affiliates":                     "/",
-	"/legal/terms":                    "/",
-	"/legal/privacy":                  "/",
-	"/moin":                           "https://moin.run",
-	"/blog":                           "/",
-	"/docs/introduction":              "/docs",
-	"/docs/introduction.md":           "/docs.md",
-	"/docs/guides/cli-accounts":       "/docs/installation",
-	"/docs/guides/cli-accounts.md":    "/docs/installation.md",
-	"/docs/guides/deploy-with-ops":    "/docs/guides/deploy-with-moin",
-	"/docs/guides/deploy-with-ops.md": "/docs/guides/deploy-with-moin.md",
+	"/pricing":                         "/",
+	"/license":                         "/",
+	"/affiliates":                      "/",
+	"/legal/terms":                     "/",
+	"/legal/privacy":                   "/",
+	"/moin":                            "https://moin.run",
+	"/blog":                            "/",
+	"/docs/introduction":               "/docs",
+	"/docs/introduction.md":            "/docs.md",
+	"/docs/guides/cli-accounts":        "/docs/installation",
+	"/docs/guides/cli-accounts.md":     "/docs/installation.md",
+	"/docs/guides/deploy-with-ops":     "/docs/guides/deployment",
+	"/docs/guides/deploy-with-ops.md":  "/docs/guides/deployment.md",
+	"/docs/guides/deploy-with-moin":    "/docs/guides/deployment",
+	"/docs/guides/deploy-with-moin.md": "/docs/guides/deployment.md",
 }
 
 // prefixRedirects covers whole old sections.

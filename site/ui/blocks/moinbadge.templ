@@ -1,0 +1,41 @@
+package blocks
+
+import (
+	"github.com/axadrn/goilerplate/v4/site/ui/components/button"
+	"github.com/axadrn/goilerplate/v4/site/ui/components/icon"
+)
+
+// MoinURL is where the moin badge leads, tagged with a ref.
+const MoinURL = "https://moin.run/?ref=goilerplate"
+
+// MoinBadge is the small "Deployed with moin" tag in the bottom left corner,
+// a panel with a hairline border and the same round corners as the buttons.
+// Its close button hides it on purpose only until the next page load:
+// nothing is stored, so it is back after a reload or on the next page.
+templ MoinBadge() {
+	<div data-moin-badge class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-40 flex items-center gap-0.5 rounded-full border bg-background p-0.5 shadow-sm sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:left-[max(1.5rem,env(safe-area-inset-left))]">
+		@button.Button(button.Props{Href: MoinURL, Target: "_blank", Variant: button.VariantGhost, Size: button.SizeSm, Class: "h-7 gap-1.5 px-2.5 font-normal text-muted-foreground", Attributes: templ.Attributes{"rel": "noopener"}}) {
+			@MoinMark("size-3.5 text-foreground")
+			<span>Deployed with <span class="font-semibold text-foreground">moin</span></span>
+		}
+		@button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeIconSm, Class: "size-7 text-muted-foreground", Attributes: templ.Attributes{"aria-label": "Hide", "data-moin-badge-close": true}}) {
+			@icon.X()
+		}
+	</div>
+	<script nonce={ templ.GetNonce(ctx) }>
+		(function() {
+			const badge = document.currentScript.previousElementSibling;
+			badge.querySelector('[data-moin-badge-close]').addEventListener('click', function() {
+				badge.remove();
+			});
+		})();
+	</script>
+}
+
+// MoinMark is the moin mark, Sunrise: a disc with the sun cut out, half up
+// over the waterline. It takes the text color.
+templ MoinMark(class string) {
+	<svg class={ class } xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+		<path fill="currentColor" fill-rule="evenodd" d="M0 12a12 12 0 1 0 24 0a12 12 0 1 0 -24 0ZM4 12A8 8 0 0 1 20 12Z"></path>
+	</svg>
+}

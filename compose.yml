@@ -1,6 +1,3 @@
-# goilerplate.com, run by moin. CI builds the image and its deploy hook
-# ships each new tag (.github/workflows/deploy.yml).
-# https://moin.run/docs/guides/compose
 services:
   site:
     image: ghcr.io/axadrn/goilerplate.com:latest

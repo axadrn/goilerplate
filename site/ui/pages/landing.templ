@@ -33,7 +33,7 @@ const (
 	// homeLink is a link inside running text.
 	homeLink = "text-foreground underline underline-offset-4"
 	// homeCode is a dark code panel.
-	homeCode = "ops-term min-w-0 rounded-3xl bg-terminal text-sm leading-[1.75] text-terminal-foreground"
+	homeCode = "term min-w-0 rounded-3xl bg-terminal text-sm leading-[1.75] text-terminal-foreground"
 	// homeDisplay and homeLead are the page titles of the changelog, the
 	// builder.
 	homeDisplay = "font-display leading-[0.95]"
@@ -483,8 +483,7 @@ templ homeQuestion(question string) {
 }
 
 // ---------------------------------------------------------------- start
-// homeStart is the last call to action: the install, the way in, and the
-// one line on moin.
+// homeStart is the last call to action: the install and the way in.
 templ homeStart() {
 	<section id="start" class={ homeAnchor, homeSection, "pb-28 sm:pb-36" }>
 		<div class={ homeWrap, "flex flex-col items-center text-center" }>
@@ -497,9 +496,6 @@ templ homeStart() {
 					Open the stack builder
 				}
 			</div>
-			<p class={ typeText, "mt-10" }>
-				Ready to go live? <a href="/docs/guides/deploy-with-moin" class={ homeLink }>Deploy it with moin</a> on your own server.
-			</p>
 		</div>
 	</section>
 }
