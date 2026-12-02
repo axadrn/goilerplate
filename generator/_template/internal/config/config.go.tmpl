@@ -66,6 +66,7 @@ type Config struct {
 	EmailFrom string
 {{- if eq .Mail "resend" }}
 	ResendAPIKey     string
+	ResendBaseURL    string
 	ResendAudienceID string
 {{- else }}
 	SMTPHost         string
@@ -188,6 +189,7 @@ func Load() (*Config, error) {
 		EmailFrom: r.string("EMAIL_FROM", "noreply@example.com"),
 {{- if eq .Mail "resend" }}
 		ResendAPIKey:     r.string("RESEND_API_KEY", ""),
+		ResendBaseURL:    r.string("RESEND_BASE_URL", ""),
 		ResendAudienceID: r.string("RESEND_AUDIENCE_ID", ""),
 {{- else }}
 		SMTPHost:         r.string("SMTP_HOST", ""),
