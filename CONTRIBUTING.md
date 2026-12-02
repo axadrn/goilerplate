@@ -1,27 +1,15 @@
 # Contributing
 
-Thanks for helping. Read `AGENTS.md` for how the code is built and tested.
+Open an issue: a bug report, an idea, a question.
 
-Your contribution comes in under the license of this repository.
+We don't take pull requests from outside. The maintainer writes the code.
 
-## Issue first
+## A good issue
 
-Open an issue before you write code. We agree there on what to build and how.
-Pull requests without an agreed issue get closed. Small fixes, like a typo or a
-broken link, are welcome anytime.
+- One thing per issue.
+- The CLI version, the command, what you expected and what happened.
+- The smallest project that shows it.
 
-## Commits and releases
+Never post credentials, tokens or private source code. Report a vulnerability [privately on GitHub](https://github.com/axadrn/goilerplate/security/advisories/new).
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org):
-
-```
-feat: a teams page in the starter
-fix(cli): keep the module path on update
-docs: how to add a page to the docs
-```
-
-`feat`, `fix`, `docs`, `chore`, `refactor` or `test`, an optional scope, a short first line. Release notes list what is new, what is fixed and how to upgrade.
-
-## Never commit
-
-Secrets, `.env` files, customer data or private details.
+[Open an issue](https://github.com/axadrn/goilerplate/issues/new)

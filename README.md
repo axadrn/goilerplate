@@ -62,5 +62,4 @@ SvelteKit projects also need Node.js 22.17+ and pnpm.
 
 - The CLI and this repository are [MIT](LICENSE).
 - The template in `generator/_template/` and every project goilerplate generates are [0BSD](LICENSE-0BSD). Use, change and sell what you generate. No notice or attribution is required, and generated projects ship without a LICENSE file, so you pick your own.
-- Contributions come in under the license of the files they change. No CLA.
 - The licenses cover the code, not the name goilerplate or its logo.
