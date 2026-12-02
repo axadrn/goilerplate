@@ -10,7 +10,7 @@ goilerplate is free and open source. Help happens in public, where the next pers
 
 Use [GitHub Issues](https://github.com/axadrn/goilerplate/issues) for CLI bugs, documentation problems, and feature requests. Include the CLI version, command, expected result, and smallest useful reproduction.
 
-Pull requests are welcome. Contributions come in under the license of the files they change.
+We don't take pull requests from outside. The maintainer writes the code.
 
 Never post credentials, tokens, private source code, or security vulnerabilities in a public issue.
 
