@@ -1,0 +1,174 @@
+package payment
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
+
+	"{{.ModulePath}}/internal/config"
+	"{{.ModulePath}}/internal/model"
+	"{{.ModulePath}}/internal/repository"
+	"{{.ModulePath}}/internal/service"
+	"{{.ModulePath}}/internal/testutil"
+)
+
+func TestDodoCheckoutAndSubscriptionSync(t *testing.T) {
+	database := testutil.NewDatabase(t)
+	fixture := testutil.SeedUser(t, database, testutil.UserOptions{ID: "dodo-user"})
+	subscriptions := service.NewSubscriptionService(repository.NewSubscriptionRepository(database){{ if .Workspaces }}, repository.NewAdminRepository(database){{ end }})
+{{- if .Workspaces }}
+	accountID := fixture.Workspace.ID
+	billingURL := "https://app.example.com/app/" + fixture.Workspace.Slug + "/billing"
+{{- else }}
+	accountID := fixture.User.ID
+	billingURL := "https://app.example.com/app/billing"
+{{- end }}
+	const fakeAPIKey = "local-http-test"
+	cfg := &config.Config{
+		AppURL: "https://app.example.com",
+		DodoAPIKey: fakeAPIKey,
+		DodoWebhookSecret: base64.StdEncoding.EncodeToString([]byte("local-webhook-signing-fixture")),
+		DodoSandboxMode: true,
+		DodoProductIDProMonthly: "pdt_pro",
+		DodoProductIDEnterpriseYearly: "pdt_enterprise",
+	}
+	provider := NewDodoProvider(cfg, subscriptions)
+	if provider.baseURL != dodoTestAPI {
+		t.Fatalf("base URL = %q, want test mode", provider.baseURL)
+	}
+
+	const checkoutURL = "https://test.checkout.dodopayments.com/session/cks_1"
+	const portalURL = "https://customer.dodopayments.com/session/1"
+	var checkoutCalls, state atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+fakeAPIKey {
+			t.Error("API request has the wrong authorization")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "POST /checkouts":
+			checkoutCalls.Add(1)
+			var body struct {
+				Metadata map[string]string `json:"metadata"`
+				ReturnURL string `json:"return_url"`
+				Cart []struct {
+					ProductID string `json:"product_id"`
+					Quantity int `json:"quantity"`
+				} `json:"product_cart"`
+				Flags map[string]bool `json:"feature_flags"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode checkout: %v", err)
+			}
+			if body.Metadata[dodoAccountKey] != accountID || body.ReturnURL != billingURL ||
+				len(body.Cart) != 1 || body.Cart[0].ProductID != "pdt_pro" || body.Cart[0].Quantity != 1 ||
+				!body.Flags["always_create_new_customer"] {
+				t.Errorf("checkout = %#v", body)
+			}
+			fmt.Fprintf(w, `{"session_id":"cks_1","checkout_url":%q}`, checkoutURL)
+		case "GET /subscriptions/sub_1":
+			status, product := "active", "pdt_pro"
+			switch state.Load() {
+			case 1:
+				product = "pdt_enterprise"
+			case 2:
+				status = "cancelled"
+			}
+			json.NewEncoder(w).Encode(map[string]any{
+				"subscription_id": "sub_1", "status": status, "product_id": product,
+				"customer": map[string]string{"customer_id": "cus_1"},
+				"next_billing_date": "2030-01-01T00:00:00Z",
+				"recurring_pre_tax_amount": 1200, "currency": "USD",
+				"metadata": map[string]string{dodoAccountKey: accountID},
+			})
+		case "POST /customers/cus_1/customer-portal/session":
+			if r.URL.Query().Get("return_url") != billingURL {
+				t.Errorf("wrong portal return URL: %s", r.URL)
+			}
+			fmt.Fprintf(w, `{"link":%q}`, portalURL)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+	provider.baseURL = api.URL
+
+	startCheckout := func() {
+		t.Helper()
+		got, err := provider.CreateCheckoutURL(accountID, {{ if .Workspaces }}fixture.Workspace.Slug, {{ end }}model.SubscriptionPlanPro, model.SubscriptionIntervalMonthly, fixture.User.Email, fixture.User.Name)
+		if err != nil || got != checkoutURL {
+			t.Fatalf("CreateCheckoutURL() = %q, %v", got, err)
+		}
+	}
+	startCheckout()
+{{- if .Workspaces }}
+	startCheckout()
+	if checkoutCalls.Load() != 1 {
+		t.Fatalf("checkout requests = %d, want 1", checkoutCalls.Load())
+	}
+{{- end }}
+
+	verifier, err := standardwebhooks.NewWebhook(cfg.DodoWebhookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliver := func(eventID string) {
+		t.Helper()
+		// This old event always says active and Pro, regardless of the API response.
+		payload := []byte(`{"type":"subscription.active","data":{"subscription_id":"sub_1","status":"active","product_id":"pdt_pro"}}`)
+		if err := provider.HandleWebhook(payload, nil); err == nil {
+			t.Fatal("accepted an unsigned webhook")
+		}
+		now := time.Now()
+		signature, err := verifier.Sign(eventID, now, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		headers := make(http.Header)
+		headers.Set("webhook-id", eventID)
+		headers.Set("webhook-timestamp", fmt.Sprint(now.Unix()))
+		headers.Set("webhook-signature", signature)
+		if err := provider.HandleWebhook(payload, headers); err != nil {
+			t.Fatalf("HandleWebhook() error = %v", err)
+		}
+	}
+	current := func() *model.Subscription {
+		t.Helper()
+		subscription, err := subscriptions.Subscription(accountID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return subscription
+	}
+
+	deliver("evt_active")
+	if sub := current(); sub.PlanID != model.SubscriptionPlanPro || sub.Provider != model.ProviderDodo || stringValue(sub.ProviderCustomerID) != "cus_1" {
+		t.Fatalf("linked subscription = %#v", sub)
+	}
+{{- if .Workspaces }}
+	got, err := provider.BillingManagementURL(accountID, fixture.Workspace.Slug)
+{{- else }}
+	got, err := provider.CustomerPortalURL(accountID)
+{{- end }}
+	if err != nil || got != portalURL {
+		t.Fatalf("portal URL = %q, %v", got, err)
+	}
+
+	state.Store(1)
+	deliver("evt_old_active")
+	if sub := current(); sub.PlanID != model.SubscriptionPlanEnterprise || stringValue(sub.Interval) != model.SubscriptionIntervalYearly {
+		t.Fatalf("updated subscription = %#v", sub)
+	}
+
+	state.Store(2)
+	deliver("evt_late_active")
+	if sub := current(); sub.HasProviderSubscription() || sub.IsActive() {
+		t.Fatalf("stale event restored access: %#v", sub)
+	}
+}

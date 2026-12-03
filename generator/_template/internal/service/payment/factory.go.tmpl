@@ -10,6 +10,8 @@ func NewProvider(cfg *config.Config, subscriptions *service.SubscriptionService)
 	return NewPolarProvider(cfg, subscriptions), nil
 {{- else if eq .Payment "creem" }}
 	return NewCreemProvider(cfg, subscriptions), nil
+{{- else if eq .Payment "dodo" }}
+	return NewDodoProvider(cfg, subscriptions), nil
 {{- else if eq .Payment "stripe" }}
 	return NewStripeProvider(cfg, subscriptions), nil
 {{- end }}

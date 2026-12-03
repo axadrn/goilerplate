@@ -93,6 +93,15 @@ type Config struct {
 	CreemProductIDProYearly         string
 	CreemProductIDEnterpriseMonthly string
 	CreemProductIDEnterpriseYearly  string
+{{- else if eq .Payment "dodo" }}
+	// Payment, Dodo
+	DodoAPIKey                     string
+	DodoWebhookSecret              string
+	DodoSandboxMode                bool
+	DodoProductIDProMonthly        string
+	DodoProductIDProYearly         string
+	DodoProductIDEnterpriseMonthly string
+	DodoProductIDEnterpriseYearly  string
 {{- else if eq .Payment "stripe" }}
 	// Payment, Stripe
 	StripeSecretKey                string
@@ -153,6 +162,8 @@ func Load() (*Config, error) {
 	polarSandboxMode = r.boolean("POLAR_SANDBOX_MODE", polarSandboxMode)
 {{- else if eq .Payment "creem" }}
 	creemSandboxMode := r.boolean("CREEM_SANDBOX_MODE", appEnv == EnvironmentDevelopment)
+{{- else if eq .Payment "dodo" }}
+	dodoSandboxMode := r.boolean("DODO_SANDBOX_MODE", appEnv == EnvironmentDevelopment)
 {{- end }}
 {{- if .Storage }}
 	s3PresignExpiryPublic := 168 * time.Hour
@@ -213,6 +224,14 @@ func Load() (*Config, error) {
 		CreemProductIDProYearly:                r.string("CREEM_PRODUCT_ID_PRO_YEARLY", ""),
 		CreemProductIDEnterpriseMonthly:        r.string("CREEM_PRODUCT_ID_ENTERPRISE_MONTHLY", ""),
 		CreemProductIDEnterpriseYearly:         r.string("CREEM_PRODUCT_ID_ENTERPRISE_YEARLY", ""),
+{{- else if eq .Payment "dodo" }}
+		DodoAPIKey:                            r.string("DODO_API_KEY", ""),
+		DodoWebhookSecret:                     r.string("DODO_WEBHOOK_SECRET", ""),
+		DodoSandboxMode:                       dodoSandboxMode,
+		DodoProductIDProMonthly:               r.string("DODO_PRODUCT_ID_PRO_MONTHLY", ""),
+		DodoProductIDProYearly:                r.string("DODO_PRODUCT_ID_PRO_YEARLY", ""),
+		DodoProductIDEnterpriseMonthly:        r.string("DODO_PRODUCT_ID_ENTERPRISE_MONTHLY", ""),
+		DodoProductIDEnterpriseYearly:         r.string("DODO_PRODUCT_ID_ENTERPRISE_YEARLY", ""),
 {{- else if eq .Payment "stripe" }}
 		StripeSecretKey:                        r.string("STRIPE_SECRET_KEY", ""),
 		StripeWebhookSecret:                    r.string("STRIPE_WEBHOOK_SECRET", ""),
@@ -377,6 +396,15 @@ func (c *Config) validatePayments() []error {
 			require("CREEM_PRODUCT_ID_PRO_YEARLY", c.CreemProductIDProYearly)
 			require("CREEM_PRODUCT_ID_ENTERPRISE_MONTHLY", c.CreemProductIDEnterpriseMonthly)
 			require("CREEM_PRODUCT_ID_ENTERPRISE_YEARLY", c.CreemProductIDEnterpriseYearly)
+		}
+{{- else if eq .Payment "dodo" }}
+		require("DODO_API_KEY", c.DodoAPIKey)
+		require("DODO_WEBHOOK_SECRET", c.DodoWebhookSecret)
+		if c.IsProduction() {
+			require("DODO_PRODUCT_ID_PRO_MONTHLY", c.DodoProductIDProMonthly)
+			require("DODO_PRODUCT_ID_PRO_YEARLY", c.DodoProductIDProYearly)
+			require("DODO_PRODUCT_ID_ENTERPRISE_MONTHLY", c.DodoProductIDEnterpriseMonthly)
+			require("DODO_PRODUCT_ID_ENTERPRISE_YEARLY", c.DodoProductIDEnterpriseYearly)
 		}
 {{- else if eq .Payment "stripe" }}
 		require("STRIPE_SECRET_KEY", c.StripeSecretKey)
