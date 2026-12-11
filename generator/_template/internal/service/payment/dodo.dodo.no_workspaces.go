@@ -234,7 +234,7 @@ func (p *DodoProvider) mapDodoStatus(status string, cancelAtNextBillingDate bool
 		return model.SubscriptionStatusActive
 	case "pending":
 		return model.SubscriptionStatusIncomplete
-	case "past_due":
+	case "past_due", "on_hold":
 		return model.SubscriptionStatusPastDue
 	default:
 		return model.SubscriptionStatusInactive

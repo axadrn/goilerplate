@@ -135,6 +135,7 @@ func TestDodoMapsProviderStatuses(t *testing.T) {
 		{status: "active", cancel: true, want: model.SubscriptionStatusCancelled},
 		{status: "pending", want: model.SubscriptionStatusIncomplete},
 		{status: "past_due", want: model.SubscriptionStatusPastDue},
+		{status: "on_hold", want: model.SubscriptionStatusPastDue},
 		{status: "cancelled", want: model.SubscriptionStatusInactive},
 		{status: "expired", want: model.SubscriptionStatusInactive},
 		{status: "failed", want: model.SubscriptionStatusInactive},
