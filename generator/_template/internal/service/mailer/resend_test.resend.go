@@ -51,3 +51,34 @@ func TestResendMailerWrapsProviderError(t *testing.T) {
 		t.Fatalf("Send() error = %v, want wrapped provider error", err)
 	}
 }
+
+func TestNewResendMailerBaseURL(t *testing.T) {
+	t.Run("empty keeps default", func(t *testing.T) {
+		provider, err := NewResendMailer("re_test", "from@example.com", "")
+		if err != nil {
+			t.Fatalf("NewResendMailer() error = %v", err)
+		}
+		want := resend.NewClient("re_test").BaseURL.String()
+		if got := provider.apiClient.BaseURL.String(); got != want {
+			t.Fatalf("BaseURL = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("custom unosend URL", func(t *testing.T) {
+		provider, err := NewResendMailer("un_test", "from@example.com", "https://api.unosend.co/")
+		if err != nil {
+			t.Fatalf("NewResendMailer() error = %v", err)
+		}
+		if got := provider.apiClient.BaseURL.String(); got != "https://api.unosend.co/" {
+			t.Fatalf("BaseURL = %q, want %q", got, "https://api.unosend.co/")
+		}
+	})
+
+	for _, baseURL := range []string{"not a url", "ftp://x"} {
+		t.Run("invalid "+baseURL, func(t *testing.T) {
+			if _, err := NewResendMailer("un_test", "from@example.com", baseURL); err == nil {
+				t.Fatalf("NewResendMailer(%q) error = nil, want error", baseURL)
+			}
+		})
+	}
+}

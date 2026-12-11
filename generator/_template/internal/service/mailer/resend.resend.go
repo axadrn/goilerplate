@@ -9,6 +9,7 @@ import (
 )
 
 type ResendMailer struct {
+	apiClient *resend.Client
 	client    resendEmailSender
 	fromEmail string
 }
@@ -26,7 +27,7 @@ func NewResendMailer(apiKey, fromEmail, baseURL string) (*ResendMailer, error) {
 		}
 		client.BaseURL = endpoint
 	}
-	return &ResendMailer{client: client.Emails, fromEmail: fromEmail}, nil
+	return &ResendMailer{apiClient: client, client: client.Emails, fromEmail: fromEmail}, nil
 }
 
 func (m *ResendMailer) Name() string {
