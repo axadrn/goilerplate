@@ -222,11 +222,7 @@ func SecurityHeaders(cfg SecurityHeadersConfig, next http.Handler) http.Handler 
 			"connect-src 'self' " + umamiCsp + " https://" + plausibleHost + " https://*.google-analytics.com https://analytics.google.com",
 			"frame-ancestors 'none'",
 			"base-uri 'self'",
-{{- if eq .Payment "dodo" }}
-			"form-action 'self' https://checkout.dodopayments.com https://test.checkout.dodopayments.com https://customer.dodopayments.com",
-{{- else }}
-			"form-action 'self' https://sandbox.polar.sh https://polar.sh https://checkout.stripe.com https://checkout.creem.io https://creem.io",
-{{- end }}
+			"form-action 'self' https://sandbox.polar.sh https://polar.sh https://checkout.stripe.com https://checkout.creem.io https://creem.io https://checkout.dodopayments.com https://test.checkout.dodopayments.com https://customer.dodopayments.com",
 		}, "; ")
 
 		w.Header().Set("Content-Security-Policy", cspPolicy)
