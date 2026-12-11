@@ -31,17 +31,21 @@ type DodoProvider struct {
 	baseURL             string
 }
 
-func NewDodoProvider(cfg *config.Config, subscriptions *service.SubscriptionService) *DodoProvider {
+func NewDodoProvider(cfg *config.Config, subscriptionService *service.SubscriptionService) *DodoProvider {
 	baseURL := dodoAPI
 	if cfg.DodoSandboxMode {
 		baseURL = dodoTestAPI
+		slog.Info("dodo using test mode", "app_env", cfg.AppEnv)
+	} else {
+		slog.Info("dodo using live mode", "app_env", cfg.AppEnv)
 	}
+
 	return &DodoProvider{
 		cfg:                 cfg,
-		subscriptionService: subscriptions,
+		subscriptionService: subscriptionService,
 		client: &http.Client{
 			Timeout: 10 * time.Second,
-			// Keep the API key on Dodo Payments’ API host.
+			// Never follow a redirect, so the API key stays on Dodo Payments' API host.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		baseURL: baseURL,
@@ -52,44 +56,54 @@ func (p *DodoProvider) Name() string {
 	return model.ProviderDodo
 }
 
-func (p *DodoProvider) createCheckout(productID, returnURL, email, name string, metadata map[string]string) (string, int, error) {
-	customer := map[string]string{"email": email}
-	if name != "" {
-		customer["name"] = name
+func (p *DodoProvider) CreateCheckoutURL(userID, planID, interval, customerEmail, customerName string) (string, error) {
+	productID := p.getDodoProductID(planID, interval)
+	if productID == "" {
+		return "", fmt.Errorf("no product configured for plan: %s (%s)", planID, interval)
 	}
 
+	customer := map[string]string{"email": customerEmail}
+	if customerName != "" {
+		customer["name"] = customerName
+	}
+	returnURL := fmt.Sprintf("%s/app/billing", p.cfg.AppURL)
 	body := map[string]any{
 		"product_cart": []map[string]any{{"product_id": productID, "quantity": 1}},
 		"return_url":   returnURL,
 		"cancel_url":   returnURL,
 		"customer":     customer,
-		"metadata":     metadata,
+		"metadata": map[string]string{
+			"user_id": userID,
+		},
 		// Keep portal sessions separate when accounts share a payer email.
 		"feature_flags": map[string]bool{"always_create_new_customer": true},
 	}
-
 	var checkout struct {
-		URL string `json:"checkout_url"`
+		SessionID   string `json:"session_id"`
+		CheckoutURL string `json:"checkout_url"`
 	}
-	status, err := p.request(http.MethodPost, "/checkouts", body, &checkout)
-	if err != nil {
-		return "", status, fmt.Errorf("failed to create checkout: %w", err)
+	if _, err := p.request(http.MethodPost, "/checkouts", body, &checkout); err != nil {
+		return "", fmt.Errorf("failed to create checkout: %w", err)
 	}
-	if checkout.URL == "" {
-		return "", status, errors.New("checkout response has no URL")
+	if checkout.CheckoutURL == "" {
+		return "", fmt.Errorf("checkout response has no URL")
 	}
-	return checkout.URL, status, nil
+
+	slog.Info("dodo checkout created", "user_id", userID, "plan_id", planID, "session_id", checkout.SessionID)
+	return checkout.CheckoutURL, nil
 }
 
-func (p *DodoProvider) customerPortalURL(accountID, returnURL string) (string, error) {
-	sub, err := p.subscriptionService.Subscription(accountID)
+func (p *DodoProvider) CustomerPortalURL(userID string) (string, error) {
+	sub, err := p.subscriptionService.Subscription(userID)
 	if err != nil {
 		return "", fmt.Errorf("failed to get subscription: %w", err)
 	}
+
 	if sub.Provider != p.Name() || sub.ProviderCustomerID == nil || *sub.ProviderCustomerID == "" {
-		return "", errors.New("no Dodo Payments customer for this subscription")
+		return "", fmt.Errorf("no customer portal available for free subscriptions")
 	}
 
+	returnURL := fmt.Sprintf("%s/app/billing", p.cfg.AppURL)
 	path := "/customers/" + url.PathEscape(*sub.ProviderCustomerID) + "/customer-portal/session?return_url=" + url.QueryEscape(returnURL)
 	var portal struct {
 		URL string `json:"link"`
@@ -98,12 +112,15 @@ func (p *DodoProvider) customerPortalURL(accountID, returnURL string) (string, e
 		return "", fmt.Errorf("failed to create customer portal session: %w", err)
 	}
 	if portal.URL == "" {
-		return "", errors.New("customer portal response has no URL")
+		return "", fmt.Errorf("customer portal response has no URL")
 	}
+
+	slog.Info("dodo customer portal link created", "user_id", userID)
 	return portal.URL, nil
 }
 
-// request returns the HTTP status so checkout can release a rejected attempt.
+// request sends a request to the Dodo Payments API and decodes the JSON response.
+// It returns the HTTP status so callers can tell a rejected request from an outage.
 func (p *DodoProvider) request(method, path string, body, result any) (int, error) {
 	var payload io.Reader
 	if body != nil {
@@ -127,7 +144,7 @@ func (p *DodoProvider) request(method, path string, body, result any) (int, erro
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return resp.StatusCode, fmt.Errorf("Dodo Payments returned HTTP %d", resp.StatusCode)
+		return resp.StatusCode, fmt.Errorf("dodo returned HTTP %d", resp.StatusCode)
 	}
 	return resp.StatusCode, json.NewDecoder(resp.Body).Decode(result)
 }
@@ -161,62 +178,67 @@ func (p *DodoProvider) HandleWebhook(payload []byte, headers http.Header) error 
 	}
 
 	slog.Info("dodo webhook received", "event_type", event.Type)
-	// The webhook identifies the subscription. Fetch its current state from Dodo Payments.
-	remote, err := p.fetchSubscription(event.Data.SubscriptionID)
-	if err != nil {
-		return err
-	}
-	return p.syncSubscription(remote, headers.Get("webhook-id"))
+
+	// The webhook only says which subscription changed. Its current state comes from Dodo Payments.
+	return p.syncSubscription(event.Data.SubscriptionID)
 }
 
-func (p *DodoProvider) fetchSubscription(subscriptionID string) (service.ProviderSubscription, error) {
-	var subscription struct {
-		ID                      string            `json:"subscription_id"`
-		ProductID               string            `json:"product_id"`
-		Status                  string            `json:"status"`
-		NextBillingDate         *time.Time        `json:"next_billing_date"`
-		CancelAtNextBillingDate bool              `json:"cancel_at_next_billing_date"`
-		Amount                  int               `json:"recurring_pre_tax_amount"`
-		Currency                string            `json:"currency"`
-		Metadata                map[string]string `json:"metadata"`
-		Customer                struct {
-			ID string `json:"customer_id"`
-		} `json:"customer"`
-	}
+func (p *DodoProvider) syncSubscription(subscriptionID string) error {
+	var subscription dodoSubscription
 	if _, err := p.request(http.MethodGet, "/subscriptions/"+url.PathEscape(subscriptionID), nil, &subscription); err != nil {
-		return service.ProviderSubscription{}, fmt.Errorf("failed to get Dodo Payments subscription: %w", err)
+		return fmt.Errorf("failed to get dodo subscription: %w", err)
 	}
 	if subscription.ID != subscriptionID {
-		return service.ProviderSubscription{}, errors.New("Dodo Payments returned an unexpected subscription ID")
+		return errors.New("dodo returned an unexpected subscription ID")
 	}
+	remote := p.providerSubscription(subscription)
+	return p.subscriptionService.SyncProviderSubscription(p.Name(), remote)
+}
 
-	status := model.SubscriptionStatusInactive
-	switch subscription.Status {
-	case "active":
-		status = model.SubscriptionStatusActive
-		// A scheduled cancellation keeps access through the current period.
-		if subscription.CancelAtNextBillingDate {
-			status = model.SubscriptionStatusCancelled
-		}
-	case "pending":
-		status = model.SubscriptionStatusIncomplete
-	case "past_due":
-		status = model.SubscriptionStatusPastDue
-	}
+type dodoSubscription struct {
+	ID                      string            `json:"subscription_id"`
+	ProductID               string            `json:"product_id"`
+	Status                  string            `json:"status"`
+	NextBillingDate         *time.Time        `json:"next_billing_date"`
+	CancelAtNextBillingDate bool              `json:"cancel_at_next_billing_date"`
+	Amount                  int               `json:"recurring_pre_tax_amount"`
+	Currency                string            `json:"currency"`
+	Metadata                map[string]string `json:"metadata"`
+	Customer                struct {
+		ID string `json:"customer_id"`
+	} `json:"customer"`
+}
 
-	planID, interval := p.getLocalPlan(subscription.ProductID)
-	return service.ProviderSubscription{
+func (p *DodoProvider) providerSubscription(subscription dodoSubscription) service.ProviderSubscription {
+	remote := service.ProviderSubscription{
 		ID:               subscription.ID,
 		CustomerID:       subscription.Customer.ID,
-		AccountID:        subscription.Metadata[dodoAccountKey],
-		Status:           status,
-		PlanID:           planID,
-		Interval:         interval,
+		AccountID:        subscription.Metadata["user_id"],
+		Status:           p.mapDodoStatus(subscription.Status, subscription.CancelAtNextBillingDate),
 		CurrentPeriodEnd: subscription.NextBillingDate,
 		Amount:           subscription.Amount,
 		Currency:         subscription.Currency,
 		Ended:            subscription.Status == "cancelled" || subscription.Status == "expired" || subscription.Status == "failed",
-	}, nil
+	}
+	remote.PlanID, remote.Interval = p.getLocalPlan(subscription.ProductID)
+	return remote
+}
+
+func (p *DodoProvider) mapDodoStatus(status string, cancelAtNextBillingDate bool) string {
+	switch status {
+	case "active":
+		// A scheduled cancellation keeps access through the current period.
+		if cancelAtNextBillingDate {
+			return model.SubscriptionStatusCancelled
+		}
+		return model.SubscriptionStatusActive
+	case "pending":
+		return model.SubscriptionStatusIncomplete
+	case "past_due":
+		return model.SubscriptionStatusPastDue
+	default:
+		return model.SubscriptionStatusInactive
+	}
 }
 
 func (p *DodoProvider) getDodoProductID(planID, interval string) string {
@@ -234,7 +256,7 @@ func (p *DodoProvider) getDodoProductID(planID, interval string) string {
 	}
 }
 
-// Each configured product identifies both a plan and a billing interval.
+// getLocalPlan maps a Dodo Payments product to its plan and interval. Each plan and interval is its own Dodo Payments product.
 func (p *DodoProvider) getLocalPlan(productID string) (planID, interval string) {
 	switch productID {
 	case "":
