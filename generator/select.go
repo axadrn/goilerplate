@@ -287,7 +287,7 @@ func (t Template) requireAxes(config Config) error {
 		{enabled: config.API, axis: "api", message: fmt.Sprintf("The JSON API and Headless need goilerplate %s or newer", APIFirstVersion)},
 		{enabled: config.MCP, axis: "mcp", message: fmt.Sprintf("The MCP server needs goilerplate %s or newer", MCPFirstVersion)},
 		{enabled: config.Payment == PaymentCreem, word: string(PaymentCreem), message: fmt.Sprintf("Creem needs goilerplate %s or newer", CreemFirstVersion)},
-		{enabled: config.Payment == PaymentDodo, word: string(PaymentDodo), message: "Dodo Payments requires a newer goilerplate template"},
+		{enabled: config.Payment == PaymentDodo, word: string(PaymentDodo), message: fmt.Sprintf("Dodo Payments needs goilerplate %s or newer", DodoFirstVersion)},
 	}
 	for _, check := range checks {
 		if !check.enabled {

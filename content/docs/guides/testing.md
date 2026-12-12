@@ -30,6 +30,7 @@ The suite follows the generated selection. Provider and optional-feature tests s
 | Stripe | Selected factory, status mapping, invalid signatures, and webhook subscription behavior |
 | Polar | Selected factory, status mapping, invalid signatures, and webhook subscription behavior |
 | Creem | Selected factory, status mapping, invalid signatures, and webhook subscription behavior |
+| Dodo Payments | Selected factory, status mapping, invalid signatures, and webhook subscription behavior |
 | Workspaces | Membership scope, invitations, roles, tenant isolation, seat limits, billing ownership, and concurrency races |
 | Google or GitHub OAuth | Selected provider state cookies and account provisioning |
 | SMTP or Resend | Only the selected mail adapter behavior |

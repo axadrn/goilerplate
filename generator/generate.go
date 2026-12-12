@@ -35,6 +35,9 @@ const SvelteFirstVersion = "v3.1.0"
 // CreemFirstVersion is the first release whose template ships Creem payments.
 const CreemFirstVersion = "v4.1.0"
 
+// DodoFirstVersion is the first release whose template ships Dodo Payments.
+const DodoFirstVersion = "v4.2.0"
+
 // UnsupportedForVersionError names a selection the requested template version
 // does not ship. It matches ErrUnsupportedForVersion with errors.Is.
 type UnsupportedForVersionError struct {

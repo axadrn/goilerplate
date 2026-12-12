@@ -252,6 +252,7 @@ func (p *DodoProvider) mapDodoStatus(status string, cancelAtNextBillingDate bool
 	case "pending":
 		return model.SubscriptionStatusIncomplete
 	case "past_due", "on_hold":
+		// Dodo stops access on on_hold. goilerplate applies its own PastDueGraceDays first.
 		return model.SubscriptionStatusPastDue
 	default:
 		return model.SubscriptionStatusInactive
