@@ -15,6 +15,8 @@ goilerplate new
 
 That is it. No account, no login. The generated folder already contains a clean Git repository on `main` with an `Initial commit`.
 
+Prefer plain code over a CLI? See the community starters on the [Community](/docs/community) page.
+
 ## What you need
 
 - Git 2.38 or newer.
