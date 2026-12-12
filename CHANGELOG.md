@@ -2,6 +2,23 @@
 
 What shipped in goilerplate, newest first.
 
+## v4.2.0
+
+December 12, 2026
+
+**In short:** Dodo Payments is the fourth payment provider, and email can go through Unosend with no monthly fee.
+
+### New
+- **Dodo Payments**: pick it with `goilerplate new --payment dodo`, in the wizard or in the builder. Checkout, customer portal and signed webhooks, with or without workspaces. Built by [Iñigo Garcia Olaizola](https://github.com/igolaizola).
+- **Unosend**: set `RESEND_BASE_URL=https://api.unosend.co/` and use an Unosend key, and the Resend mailer sends through Unosend. Also by Iñigo.
+- **Community page**: the docs list what others build around goilerplate. The first entry is [goilerplate-src](https://github.com/igolaizola/goilerplate-src), every combination as ready-made code.
+
+### Changed
+- **Pull requests**: open again for everyone, after a yes in an issue.
+
+### Upgrade
+Install the new CLI: `go install github.com/axadrn/goilerplate/v4/cmd/goilerplate@latest`. In an existing project, `goilerplate update` brings the changes.
+
 ## v4.1.0
 
 December 1, 2026
