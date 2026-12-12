@@ -16,4 +16,4 @@ Apps and products built with goilerplate are welcome here.
 
 ## Add yours
 
-Open a pull request on [GitHub](https://github.com/axadrn/goilerplate) that adds one line to `content/docs/community.md`.
+Open an [issue on GitHub](https://github.com/axadrn/goilerplate/issues/new) with a link and one line describing what you built.
