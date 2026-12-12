@@ -9,8 +9,8 @@ December 12, 2026
 **In short:** Dodo Payments is the fourth payment provider, and email can go through Unosend with no monthly fee.
 
 ### New
-- **Dodo Payments**: pick it with `goilerplate new --payment dodo`, in the wizard or in the builder. Checkout, customer portal and signed webhooks, with or without workspaces. Built by [Iñigo Garcia Olaizola](https://github.com/igolaizola).
-- **Unosend**: set `RESEND_BASE_URL=https://api.unosend.co/` and use an Unosend key, and the Resend mailer sends through Unosend. Also by Iñigo.
+- **Dodo Payments**: pick it with `goilerplate new --payment dodo`, in the wizard or in the builder. Checkout, customer portal and signed webhooks, with or without workspaces. Thanks @igolaizola.
+- **Unosend**: set `RESEND_BASE_URL=https://api.unosend.co/` and use an Unosend key, and the Resend mailer sends through Unosend. Thanks @igolaizola.
 - **Community page**: the docs list what others build around goilerplate. The first entry is [goilerplate-src](https://github.com/igolaizola/goilerplate-src), every combination as ready-made code.
 
 ### Changed
