@@ -61,6 +61,12 @@ templ Docs(currentPage *docs.DocPage, docsTree *docs.DocPage, prevPage *docs.Doc
 				@sidebar.Footer(sidebar.FooterProps{Class: "border-t"}) {
 					@sidebar.Menu() {
 						@sidebar.MenuItem() {
+							@sidebar.MenuButton(sidebar.MenuButtonProps{Href: "/docs/community", Size: sidebar.MenuButtonSizeSm}) {
+								@icon.Users()
+								<span>Community</span>
+							}
+						}
+						@sidebar.MenuItem() {
 							@sidebar.MenuButton(sidebar.MenuButtonProps{Href: "/docs/support", Size: sidebar.MenuButtonSizeSm}) {
 								@icon.MessageCircleQuestionMark()
 								<span>Support</span>
