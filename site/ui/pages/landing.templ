@@ -45,7 +45,7 @@ const (
 templ Landing() {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "The Go SaaS starter kit, free and open source",
-		Description: "A Go SaaS with login, billing, emails, teams and admin already built and tested. Pick htmx, Datastar or SvelteKit, SQLite or PostgreSQL, Stripe, Polar or Creem. Free and open source.",
+		Description: "A Go SaaS with login, billing, emails, teams and admin already built and tested. Pick htmx, Datastar or SvelteKit, SQLite or PostgreSQL, Stripe, Polar, Creem or Dodo Payments. Free and open source.",
 		Path:        "/",
 	}) {
 		<main>
@@ -169,7 +169,7 @@ type homePart struct {
 
 var homeParts = []homePart{
 	{icon.KeyRound(icon.Props{Class: "size-5"}), "Sign in", "Passwords, magic links, email verification and resets. Sessions you can revoke."},
-	{icon.CreditCard(icon.Props{Class: "size-5"}), "Billing", "Stripe, Polar or Creem. Checkout, monthly and yearly plans, trials and a customer portal."},
+	{icon.CreditCard(icon.Props{Class: "size-5"}), "Billing", "Stripe, Polar, Creem or Dodo Payments. Checkout, monthly and yearly plans, trials and a customer portal."},
 	{icon.Gauge(icon.Props{Class: "size-5"}), "Plans and limits", "Free, Pro and Enterprise in one catalog, with feature gates and limits."},
 	{icon.Mail(icon.Props{Class: "size-5"}), "Emails", "Welcome, magic link, password reset and email change, through SMTP or Resend."},
 	{icon.LayoutDashboard(icon.Props{Class: "size-5"}), "Admin", "Find users, see the numbers, revoke sessions, look at an account read only."},
@@ -199,7 +199,7 @@ templ homeStack() {
 				<dl class="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
 					@homeChoice("Frontend", []string{"htmx", "Datastar", "SvelteKit", "Headless"})
 					@homeChoice("Database", []string{"SQLite", "PostgreSQL"})
-					@homeChoice("Payments", []string{"Stripe", "Polar", "Creem"})
+					@homeChoice("Payments", []string{"Stripe", "Polar", "Creem", "Dodo Payments"})
 					@homeChoice("Email", []string{"SMTP", "Resend"})
 				</dl>
 			}

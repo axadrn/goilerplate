@@ -100,6 +100,7 @@
     stripe: "Stripe",
     polar: "Polar",
     creem: "Creem",
+    dodo: "Dodo Payments",
     google: "Google OAuth",
     github: "GitHub OAuth",
     blog: "Blog",

@@ -973,8 +973,8 @@ func TestCuratedConfigsMatchGoldenTrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(configs) != 18 {
-		t.Fatalf("curated configs have %d combinations, want 18", len(configs))
+	if len(configs) != 20 {
+		t.Fatalf("curated configs have %d combinations, want 20", len(configs))
 	}
 	for _, configPath := range configs {
 		configPath := configPath

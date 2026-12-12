@@ -11,6 +11,7 @@ Pick one provider during generation:
 - Stripe.
 - Polar.
 - Creem.
+- Dodo Payments.
 
 Only that provider enters the project. All adapters produce the same local subscription states. Product access remains provider-agnostic.
 
@@ -74,6 +75,23 @@ CREEM_PRODUCT_ID_ENTERPRISE_YEARLY=prod_enterprise_yearly_xxx
 Development uses the test API, and production uses the live API. Set `CREEM_SANDBOX_MODE` to override the default. Use credentials, webhook secrets, and product IDs from the same mode.
 
 The in-app Manage subscription button creates a [Creem Customer Portal](https://docs.creem.io/features/customer-portal) link for the paying customer. Customers manage cards, view invoices, and cancel there. Enable self-service upgrades in a Creem product bundle if you want customers to switch plans there.
+
+## Dodo Payments
+
+Select Dodo Payments with `goilerplate new --payment dodo`. Create one recurring product per plan and interval in Dodo Payments, then register `https://your-app.example/webhooks/payment` and enable the subscription events. [Dodo Payments subscription guide](https://docs.dodopayments.com/developer-resources/subscription-integration-guide)
+
+```env
+DODO_API_KEY=dodo_test_xxx
+DODO_WEBHOOK_SECRET=whsec_xxx
+DODO_PRODUCT_ID_PRO_MONTHLY=pdt_xxx
+DODO_PRODUCT_ID_PRO_YEARLY=pdt_xxx
+DODO_PRODUCT_ID_ENTERPRISE_MONTHLY=pdt_xxx
+DODO_PRODUCT_ID_ENTERPRISE_YEARLY=pdt_xxx
+```
+
+Development uses test mode and production uses live mode. Use the keys, webhook secret, and product IDs for the same mode. Set `DODO_SANDBOX_MODE` to override the default.
+
+**Manage subscription** opens a Dodo Payments customer portal session. Checkouts create separate Dodo customers, so sharing a checkout email keeps portal sessions scoped to the paying account or workspace.
 
 ## Local source of truth
 

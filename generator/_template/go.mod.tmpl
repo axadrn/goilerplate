@@ -34,7 +34,7 @@ require (
 {{- end }}
 	github.com/samber/slog-multi v1.5.0
 	github.com/samber/slog-sentry/v2 v2.9.3
-{{- if eq .Payment "polar" }}
+{{- if or (eq .Payment "polar") (eq .Payment "dodo") }}
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.0-20250711233419-a173a6c0125c
 {{- end }}
 {{- if eq .Framework "datastar" }}

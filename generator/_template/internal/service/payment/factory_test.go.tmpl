@@ -15,6 +15,8 @@ func TestNewProviderBuildsSelectedProvider(t *testing.T) {
 {{- else if eq .Payment "creem" }}
 		CreemAPIKey: "creem_test_key",
 		CreemWebhookSecret: "webhook-secret",
+{{- else if eq .Payment "dodo" }}
+		DodoSandboxMode: true,
 {{- else }}
 		StripeSecretKey:     "stripe-secret",
 		StripeWebhookSecret: "webhook-secret",
@@ -31,6 +33,10 @@ func TestNewProviderBuildsSelectedProvider(t *testing.T) {
 {{- else if eq .Payment "creem" }}
 	if provider.Name() != model.ProviderCreem {
 		t.Fatalf("provider name = %q, want %q", provider.Name(), model.ProviderCreem)
+	}
+{{- else if eq .Payment "dodo" }}
+	if provider.Name() != model.ProviderDodo {
+		t.Fatalf("provider name = %q, want %q", provider.Name(), model.ProviderDodo)
 	}
 {{- else }}
 	if provider.Name() != model.ProviderStripe {

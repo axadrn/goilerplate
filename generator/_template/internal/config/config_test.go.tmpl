@@ -150,6 +150,9 @@ func TestLoadRequiresSelectedPaymentProviderCredentials(t *testing.T) {
 {{- else if eq .Payment "creem" }}
 	t.Setenv("CREEM_API_KEY", "")
 	t.Setenv("CREEM_WEBHOOK_SECRET", "")
+{{- else if eq .Payment "dodo" }}
+	t.Setenv("DODO_API_KEY", "")
+	t.Setenv("DODO_WEBHOOK_SECRET", "")
 {{- end }}
 
 	_, err := Load()
@@ -173,6 +176,10 @@ func TestLoadRequiresSelectedPaymentProviderCredentials(t *testing.T) {
 {{- else if eq .Payment "creem" }}
 	if !strings.Contains(err.Error(), "CREEM_API_KEY") || !strings.Contains(err.Error(), "CREEM_WEBHOOK_SECRET") {
 		t.Fatalf("Load() error = %q, want missing Creem credentials", err)
+	}
+{{- else if eq .Payment "dodo" }}
+	if !strings.Contains(err.Error(), "DODO_API_KEY") || !strings.Contains(err.Error(), "DODO_WEBHOOK_SECRET") {
+		t.Fatalf("Load() error = %q, want missing Dodo credentials", err)
 	}
 {{- end }}
 }
@@ -331,6 +338,10 @@ func setCoreEnvironment(t *testing.T) {
 		"CREEM_API_KEY",
 		"CREEM_WEBHOOK_SECRET",
 		"CREEM_SANDBOX_MODE",
+{{- else if eq .Payment "dodo" }}
+		"DODO_API_KEY",
+		"DODO_WEBHOOK_SECRET",
+		"DODO_SANDBOX_MODE",
 {{- else if eq .Payment "stripe" }}
 		"STRIPE_SECRET_KEY",
 		"STRIPE_WEBHOOK_SECRET",
@@ -360,6 +371,9 @@ func setCoreEnvironment(t *testing.T) {
 {{- else if eq .Payment "creem" }}
 	t.Setenv("CREEM_API_KEY", "creem_test_key")
 	t.Setenv("CREEM_WEBHOOK_SECRET", "webhook_secret")
+{{- else if eq .Payment "dodo" }}
+	t.Setenv("DODO_API_KEY", "dodo_test_key")
+	t.Setenv("DODO_WEBHOOK_SECRET", "webhook_secret")
 {{- end }}
 {{- if .Storage }}
 	t.Setenv("S3_REGION", "auto")

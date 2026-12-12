@@ -1,0 +1,1 @@
+{"project_name":"Dodo Workspaces","module_path":"example.com/dodo-workspaces","framework":"htmx","database":"sqlite","payment":"dodo","mail":"smtp","workspaces":true}

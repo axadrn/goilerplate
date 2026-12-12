@@ -1,0 +1,1 @@
+{"project_name":"Headless Dodo","module_path":"example.com/headless-dodo","framework":"headless","database":"sqlite","payment":"dodo","mail":"smtp","workspaces":false,"api":true}
