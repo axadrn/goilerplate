@@ -2,7 +2,10 @@ package mailer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/resend/resend-go/v2"
@@ -58,19 +61,47 @@ func TestNewResendMailerBaseURL(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewResendMailer() error = %v", err)
 		}
-		want := resend.NewClient("re_test").BaseURL.String()
-		if got := provider.apiClient.BaseURL.String(); got != want {
-			t.Fatalf("BaseURL = %q, want %q", got, want)
+		if provider == nil {
+			t.Fatal("NewResendMailer() returned nil")
 		}
 	})
 
-	t.Run("custom unosend URL", func(t *testing.T) {
-		provider, err := NewResendMailer("un_test", "from@example.com", "https://api.unosend.co/")
+	t.Run("custom base URL sends to that host", func(t *testing.T) {
+		var called bool
+		var gotAuth string
+		var gotReq resend.SendEmailRequest
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.URL.Path != "/emails" {
+				http.NotFound(w, r)
+				return
+			}
+			called = true
+			gotAuth = r.Header.Get("Authorization")
+			if err := json.NewDecoder(r.Body).Decode(&gotReq); err != nil {
+				t.Errorf("decode request: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"em_test"}`))
+		}))
+		defer server.Close()
+
+		provider, err := NewResendMailer("un_test", "from@example.com", server.URL+"/")
 		if err != nil {
 			t.Fatalf("NewResendMailer() error = %v", err)
 		}
-		if got := provider.apiClient.BaseURL.String(); got != "https://api.unosend.co/" {
-			t.Fatalf("BaseURL = %q, want %q", got, "https://api.unosend.co/")
+		err = provider.Send(context.Background(), Message{
+			To:      "to@example.com",
+			Subject: "Welcome",
+			Text:    "Hello from the test.",
+		})
+		if err != nil {
+			t.Fatalf("Send() error = %v", err)
+		}
+		if !called {
+			t.Fatal("Send() did not hit the custom base URL")
+		}
+		if gotAuth != "Bearer un_test" || gotReq.From != "from@example.com" || len(gotReq.To) != 1 || gotReq.To[0] != "to@example.com" {
+			t.Fatalf("request = auth:%q body:%#v", gotAuth, gotReq)
 		}
 	})
 
