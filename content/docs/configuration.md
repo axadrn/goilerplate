@@ -139,10 +139,12 @@ Resend configuration:
 ```env
 EMAIL_FROM=noreply@example.com
 RESEND_API_KEY=re_xxx
+# Optional. Set to https://api.unosend.co/ to send transactional email through Unosend.
+# RESEND_BASE_URL=
 RESEND_AUDIENCE_ID=
 ```
 
-`RESEND_AUDIENCE_ID` is optional. Without it, newsletter signups remain local.
+`RESEND_BASE_URL` and `RESEND_AUDIENCE_ID` are optional. Without `RESEND_AUDIENCE_ID`, newsletter signups remain local.
 
 ## Payments
 

@@ -39,6 +39,17 @@ RESEND_AUDIENCE_ID=
 
 Email delivery requires the API key. The Audience ID is optional and used only for newsletter contacts.
 
+### Unosend
+
+Unosend's email API is compatible with Resend. Set `RESEND_BASE_URL` to Unosend's endpoint.
+
+```env
+RESEND_API_KEY=un_xxx
+RESEND_BASE_URL=https://api.unosend.co/
+```
+
+Leave `RESEND_AUDIENCE_ID` empty when using Unosend. The newsletter integration still talks to Resend directly, so leaving it empty stores newsletter signups in the local database instead.
+
 ## Included transactional flows
 
 The template sends exactly these emails:
