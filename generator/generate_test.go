@@ -747,6 +747,59 @@ func TestGenerateIncludesDerivedPostgresFilesAndSelectedIntegrations(t *testing.
 	}
 }
 
+var (
+	envExampleSetting = regexp.MustCompile(`(?m)^(?:# )?([A-Z][A-Z0-9_]*)=`)
+	composeSetting    = regexp.MustCompile(`(?m)^      ([A-Z][A-Z0-9_]*): \$\{([A-Z][A-Z0-9_]*)\}$`)
+)
+
+func TestComposePassesEverySettingOfEnvExample(t *testing.T) {
+	template, err := CurrentTemplate("3.0.0-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, config := range templateTestConfigs() {
+		if config.Database != DatabaseSQLite {
+			continue
+		}
+		files, err := template.plan(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination := t.TempDir()
+		for _, file := range files {
+			if file.Destination == ".env.example" || file.Destination == "compose.yml" {
+				if err := template.renderPlannedFile(destination, file, config); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		envExample, err := os.ReadFile(filepath.Join(destination, ".env.example"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		compose, err := os.ReadFile(filepath.Join(destination, "compose.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var listed, passed []string
+		for _, match := range envExampleSetting.FindAllSubmatch(envExample, -1) {
+			listed = append(listed, string(match[1]))
+		}
+		for _, match := range composeSetting.FindAllSubmatch(compose, -1) {
+			if string(match[1]) != string(match[2]) {
+				t.Errorf("compose.yml sets %s from ${%s}", match[1], match[2])
+			}
+			passed = append(passed, string(match[1]))
+		}
+		sort.Strings(listed)
+		sort.Strings(passed)
+		if !reflect.DeepEqual(passed, listed) {
+			t.Errorf("%s %s %s oauth=%v content=%v storage=%v api=%v: compose.yml passes %v, .env.example lists %v",
+				config.Framework, config.Payment, config.Mail, config.OAuth, config.Content, config.Storage, config.API, passed, listed)
+		}
+	}
+}
+
 func TestGeneratedMigrationsUseDatabaseTimestampType(t *testing.T) {
 	for _, test := range []struct {
 		name      string

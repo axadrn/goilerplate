@@ -74,9 +74,13 @@ services:
     expose: ["8090"]
     volumes:
       - ./data:/app/data
+    environment:
+      APP_ENV: ${APP_ENV}
+      APP_URL: ${APP_URL}
+      # ... every setting from .env.example
 ```
 
-It runs the production build, so `docker compose up` needs the production env. For local work use `task dev`. With plain Docker, mount the folder yourself: `docker run --env-file .env -p 8090:8090 -v ./data:/app/data acme-app`. Run one writable application replica.
+It runs the production build. Its `environment` lists the same settings as `.env.example`, for the features you picked. Compose fills them from `.env` or the shell, so fill `.env` with production values before `docker compose up`. For local work use `task dev`. With plain Docker, mount the folder yourself: `docker run --env-file .env -p 8090:8090 -v ./data:/app/data acme-app`. Run one writable application replica.
 
 Back up the database file and verify restoration. WAL mode and busy timeout are already in the default connection string.
 

@@ -2,6 +2,18 @@
 
 What shipped in goilerplate, newest first.
 
+## v4.2.1
+
+December 18, 2026
+
+**In short:** the SQLite `compose.yml` now hands your settings to the app, so `docker compose up` starts with your `.env`.
+
+### Fixed
+- **SQLite `compose.yml`**: it passed no settings to the container, so the app started without `APP_URL`, mail or payment keys. It now lists every setting of `.env.example` for the features you picked, and Compose fills them from `.env` or the shell.
+
+### Upgrade
+Install the new CLI: `go install github.com/axadrn/goilerplate/v4/cmd/goilerplate@latest`. In an existing SQLite project, `goilerplate update` brings the new `compose.yml`.
+
 ## v4.2.0
 
 December 12, 2026
