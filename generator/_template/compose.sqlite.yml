@@ -1,8 +1,0 @@
-# The production container, for moin and docker compose. Develop with `task dev`.
-# ./data holds the SQLite database and outlives every new container.
-services:
-  web:
-    build: .
-    expose: ["8090"]
-    volumes:
-      - ./data:/app/data
