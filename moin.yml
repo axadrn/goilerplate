@@ -1,0 +1,11 @@
+app: goilerplate
+server: prod-01
+build: compose
+build_file: compose.yml
+domains:
+  - goilerplate.com
+  - www.goilerplate.com
+backups: off
+follow:
+  repo: git@github.com:axadrn/goilerplate.git
+  branch: main

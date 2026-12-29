@@ -1,4 +1,4 @@
 services:
   site:
-    image: ghcr.io/axadrn/goilerplate.com:latest
+    image: ghcr.io/axadrn/goilerplate.com:${MOIN_COMMIT}
     expose: ["8090"]
