@@ -20,6 +20,7 @@
 !/go.mod
 !/go.sum
 !/internal/
+!/moin.yml
 !/site/
 
 # Projects rendered by generator/scripts/render-dev.sh.
