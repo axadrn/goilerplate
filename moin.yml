@@ -1,7 +1,7 @@
 app: goilerplate
 server: prod-01
-build: compose
-build_file: compose.yml
+from:
+  compose: compose.yml
 domains:
   - goilerplate.com
   - www.goilerplate.com
